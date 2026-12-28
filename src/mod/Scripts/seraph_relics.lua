@@ -29,83 +29,118 @@ local function customName(item)
     return name and name:ToString() or ""
 end
 
--- Label just the granted copy. Do not rewrite an existing player's name or
--- change any class default damage, materials, icons or item descriptions.
-local function label(ctx,inv,cls,title)
-    if not cfg.labelItems then return false end
-    local inst=inv:GetItemOfClass(cls,true,false)
-    if U.valid(inst.Inventory) and not U.same(inst.Inventory,inv) then return false end
-    local prior=customName(inst)
-    if prior~="" then return prior==title end
-    local cdo=cls:GetCDO()
-    local old=cdo.bCanBeLabeled
-    if old==false then cdo.bCanBeLabeled=true end
-    local ok,err=pcall(function()
-        -- Prefer the complete native instance. Some UE4SS builds require
-        -- an ordinary property table instead of a returned UScriptStruct.
-        local sent,why=pcall(function() ctx.pawn:Server_LabelItem(inst,title) end)
-        if not sent then
-            local id=inst.ID.Data
-            if type(id)~="number" or id==0 then error(why) end
-            ctx.pawn:Server_LabelItem({ID={Data=id},Inventory=inv,Slot=inst.Slot,
-                SlotIndex=inst.SlotIndex, Stack=inst.Stack},title)
-        end
-    end)
-    if old==false then cdo.bCanBeLabeled=false end
-    if not ok then error(err) end
-    return customName(inv:GetItemOfClass(cls,true,false))==title
+-- The host serializes kit work across both players. Only timing is shared.
+-- Never retain a pawn, a controller or a borrowed item struct in this gate.
+local lastAction,lastGrant
+local function waitTurn(now)
+    if lastAction and now<lastAction then lastAction,lastGrant=nil,nil end
+    if lastGrant and now-lastGrant<2 then return lastGrant+2 end
+    if lastAction and now-lastAction<0.1 then return lastAction+0.1 end
+    lastAction=now
 end
 
-local function provision(ctx,inv,ps,r,now)
-    local info=ctx[r.key]
-    if info.done then return true end
-    local cls=U.bp(r.path)
+-- Labels are optional. A class that disallows labels stays untouched. Only
+-- pass the exact native instance belonging to this inventory back to VEIN.
+local function label(ctx,inv,cls,r)
+    local cdo=U.trace(ctx,"GetCDO "..r.key,function() return cls:GetCDO() end)
+    if not U.valid(cdo) or cdo.bCanBeLabeled~=true then return end
+    local inst=U.trace(ctx,"GetItemOfClass "..r.key,function()
+        return inv:GetItemOfClass(cls,true,false)
+    end)
+    if not inst or not U.same(inst.Inventory,inv) or customName(inst)~="" then return end
+    if not inst.ID or type(inst.ID.Data)~="number" or inst.ID.Data==0 then return end
+    U.trace(ctx,"Server_LabelItem "..r.key,function()
+        ctx.pawn:Server_LabelItem(inst,r.title)
+    end)
+end
+
+-- Equipment is polled for visuals, too. Trace only explicit kit probes.
+function E.equipped(ctx,kitProbe)
+    local held
+    if kitProbe then
+        held=U.trace(ctx,"GetEquippedItem",function() return ctx.pawn:GetEquippedItem() end)
+    else held=ctx.pawn:GetEquippedItem() end
+    if not U.valid(held) then return end
+    local obj
+    if kitProbe then
+        obj=U.trace(ctx,"GetItem",function() return held:GetItem() end)
+    else obj=held:GetItem() end
+    if not U.valid(obj) then return end
+    local path="/Game/Vein/Items/Weapons/Melee/Crafted/BP_Melee_MorningStar.BP_Melee_MorningStar_C"
+    if kitProbe then
+        if U.trace(ctx,"IsA MorningStar",function() return obj:IsA(path) end) then return held end
+    elseif obj:IsA(path) then return held end
+end
+
+local function provision(ctx,r,info,now,ps)
+    local inv=U.trace(ctx,"GetInventory "..r.key,function() return ctx.pawn:GetInventory() end)
+    if not U.valid(inv) then return end
+    local cls=info.cls
     if not U.valid(cls) then
-        U.once(r.key.."Class","Could not resolve "..r.path)
-        return false
-    end
-    info.cls=cls
-    if inv:ContainsItemOfClass(cls) then
-        info.done=true
-        local named=false
-        if info.requested and U.same(info.inventory,inv) then
-            named=U.safe("label "..r.key,label,ctx,inv,cls,r.title)
+        cls=U.bp(r.path,ctx)
+        if not U.valid(cls) then
+            U.once(r.key.."Class","Could not resolve "..r.path)
+            return
         end
-        U.log(r.title.." present"..(named and " and labeled" or " via "..r.path:match("[^/]+$")))
-        return true
+        info.cls=cls
     end
-    -- An equipped weapon may be temporarily absent from the inventory.
-    if r.key=="weapon" and E.equipped(ctx) then info.done=true;return true end
-    -- Send just once even if the bridge throws after dispatch. A subsequent
-    -- pass checks the live target inventory before attempting any label.
-    if info.requested then return false end
-    local admin=ctx.hostPC:GetAdminComponent()
-    if not U.valid(admin) then return false end
+    local present=U.trace(ctx,"ContainsItemOfClass "..r.key,function()
+        return inv:ContainsItemOfClass(cls)
+    end)
+    if present then
+        info.done=true
+        U.log(r.title.." present via "..r.path:match("[^/]+$"))
+        if cfg.labelItems==true and info.requested and U.same(info.inventory,inv) then
+            U.safe("label "..r.key,label,ctx,inv,cls,r)
+        end
+        return
+    end
+    -- An unknown presence result cannot justify an inventory write.
+    if present~=false then return end
+    if r.key=="weapon" and E.equipped(ctx,true) then
+        info.done=true
+        U.log(r.title.." already equipped")
+        return
+    end
+    if info.requested then return end
+    local admin=U.trace(ctx,"GetAdminComponent "..r.key,function()
+        return ctx.hostPC:GetAdminComponent()
+    end)
+    if not U.valid(admin) then return end
+    -- Mark the request before crossing the bridge. Even an exception can
+    -- follow a successful native mutation. Later polls only check receipt.
     info.requested,info.inventory=true,inv
-    ctx.grantRetryAt=now+12
-    admin:Server_GiveItem(ps,cls,1)
-    return false
+    lastGrant,ctx.grantRetryAt=now,now+12
+    U.trace(ctx,"Server_GiveItem "..r.key,function()
+        admin:Server_GiveItem(ps,cls,1)
+    end)
 end
 
 function E.start(ctx,now)
     if ctx.grantsComplete or now<ctx.nextGrant then return end
-    local ps=recipient(ctx)
+    if cfg.autoKit==false and not ctx.manualKit then ctx.grantsComplete=true;return end
+    local blockedUntil=waitTurn(now)
+    if blockedUntil then ctx.nextGrant=blockedUntil;return end
+    local index=ctx.kitIndex or 1
+    local r=relics[index]
+    local info=ctx[r.key]
+    ctx.nextGrant=now+1
+    local ps=U.trace(ctx,"Check recipient "..r.key,function() return recipient(ctx) end)
     if not ps then return end
-    local inv=ctx.pawn:GetInventory()
-    if not U.valid(inv) then return end
     ctx.attempts=ctx.attempts+1
-    ctx.nextGrant=now+1.6
-    local all=true
-    for _,r in ipairs(relics) do
-        if not U.safe("grant "..r.key,provision,ctx,inv,ps,r,now) then all=false end
-    end
-    if all then
-        ctx.grantsComplete=true
-        U.say(ctx,"Seraph  |  G Flight   H Shield   Q Smite   F6 Status")
-    elseif ctx.attempts>=6 then
-        ctx.grantsComplete=true
-        U.say(ctx,"Seraph  |  Kit incomplete. Check inventory space, then Shift + F6.")
-    end
+    info.polls=(info.polls or 0)+1
+    U.safe("kit "..r.key,provision,ctx,r,info,now,ps)
+    if lastGrant==now then ctx.nextGrant=now+2 end
+    if not info.done and info.polls<5 then return end
+    if not info.done then U.log(r.title.." could not be confirmed") end
+    info.inventory=nil
+    ctx.kitIndex=index+1
+    if index<#relics then return end
+    ctx.grantsComplete,ctx.manualKit=true,false
+    local msg=(ctx.weapon.done and ctx.ward.done)
+        and "Seraph  |  G Flight   H Shield   Q Smite   F6 Status"
+        or "Seraph  |  Kit incomplete. Check inventory space, then Shift + F6."
+    U.trace(ctx,"Kit notification",function() U.say(ctx,msg) end)
 end
 
 function E.retry(ctx,now)
@@ -118,30 +153,24 @@ function E.retry(ctx,now)
         U.say(ctx,"Seraph  |  Wait "..math.ceil(ctx.grantRetryAt-now).."s before requesting gear again")
         return
     end
-    ctx.attempts,ctx.nextGrant,ctx.grantsComplete=0,now,false
+    -- A manual request may enable a disabled auto-kit, but cannot skip the
+    -- initial character readiness delay or the shared native request gate.
+    ctx.manualKit,ctx.kitIndex=true,1
+    ctx.attempts,ctx.nextGrant,ctx.grantsComplete=0,math.max(ctx.nextGrant,now),false
     ctx.weapon,ctx.ward={},{}
     U.say(ctx,"Seraph  |  Checking for missing relics")
-end
-
-function E.equipped(ctx)
-    local held=ctx.pawn:GetEquippedItem()
-    if not U.valid(held) then return end
-    local obj=held:GetItem()
-    if U.valid(obj) and obj:IsA("/Game/Vein/Items/Weapons/Melee/Crafted/BP_Melee_MorningStar.BP_Melee_MorningStar_C") then
-        return held
-    end
 end
 
 function E.hasWard(ctx)
     local inv=ctx.pawn:GetInventory()
     local cls=ctx.ward.cls
-    if not U.valid(cls) then cls=U.bp(relics[2].path);ctx.ward.cls=cls end
+    if not U.valid(cls) then cls=U.bp(relics[2].path,ctx);ctx.ward.cls=cls end
     return U.valid(inv) and U.valid(cls) and inv:ContainsItemOfClass(cls)
 end
 
 function E.lower(ctx)
     if ctx.guardOwned and U.valid(ctx.health) then
-        ctx.health:SetInvincible(false)
+        U.trace(ctx,"lower shield SetInvincible",function() ctx.health:SetInvincible(false) end)
     end
     ctx.guardOwned=false
     ctx.state.shieldEnd=0
@@ -157,12 +186,12 @@ function E.shield(ctx,now)
         return
     end
     if not E.hasWard(ctx) then U.say(ctx,"Carry the Holy Shield (Rosary) to raise it.");return end
-    local hp=ctx.pawn:GetHealth()
+    local hp=U.trace(ctx,"shield GetHealth",function() return ctx.pawn:GetHealth() end)
     if not U.valid(hp) then return end
     ctx.health=hp
     ctx.guardOwned=not hp:IsInvincible()
     s.shieldEnd=now+cfg.shieldDuration
-    if ctx.guardOwned then hp:SetInvincible(true) end
+    if ctx.guardOwned then U.trace(ctx,"raise shield SetInvincible",function() hp:SetInvincible(true) end) end
     if not hp:IsInvincible() then
         E.lower(ctx)
         U.say(ctx,"Shield activation failed")
@@ -188,14 +217,14 @@ local function hit(ctx,target)
     local before=hp:GetHealth()
     local damageClass=U.asset("/Script/Engine.DamageType")
     if U.valid(damageClass) then
-        U.safe("apply damage",function()
+        U.safe("apply damage",U.trace,ctx,"smite ApplyDamage",function()
             U.game():ApplyDamage(target,cfg.smiteDamage,ctx.pc,ctx.pawn,damageClass)
         end)
     end
     -- Some VEIN damage handlers ignore a generic damage event. Never
     -- subtract twice or award another hit to a zombie killed by the event.
     if U.valid(target) and target:IsAlive() and U.valid(hp) and hp:GetHealth()==before then
-        hp:ModifyHealth(-cfg.smiteDamage)
+        U.trace(ctx,"smite ModifyHealth",function() hp:ModifyHealth(-cfg.smiteDamage) end)
     end
     return true
 end
@@ -210,7 +239,7 @@ function E.smite(ctx,now)
     if not E.equipped(ctx) then U.say(ctx,"Equip the Avenging Crucifix (Morning Star) first.");return end
     local zombie=assert(U.asset("/Script/Vein.VeinZombieCharacter"),"zombie class unavailable")
     local targets={}
-    U.game():GetAllActorsOfClass(ctx.pawn,zombie,targets)
+    U.trace(ctx,"smite GetAllActorsOfClass",function() U.game():GetAllActorsOfClass(ctx.pawn,zombie,targets) end)
     ctx.origin=U.pos(ctx.pawn)
     local count=0
     for _,target in ipairs(targets.OutActors or targets) do

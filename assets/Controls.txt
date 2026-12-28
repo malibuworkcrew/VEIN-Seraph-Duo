@@ -1,4 +1,4 @@
-SERAPH DUO 1.0.0  /  VEIN
+SERAPH DUO 1.0.1  /  VEIN
 Windows Steam 0.026 Hotfix 4, build 27633231  |  VEINStable UE4SS 4.x
 
 Use the same build on both PCs. This release targets private games with
@@ -9,7 +9,9 @@ for your first live test. The loader is a separate Nexus Mods download.
 PAIRING
 
 1. One player hosts a private world. Wait until both of you have spawned.
-2. The host presses F7 to invite the other player.
+2. Wait until both characters finish loading and both HUDs say Seraph
+   ready. Allow at least 15 seconds of game time. Moving between worlds or
+   changing the roster restarts the timer. The host then presses F7.
 3. The guest presses F7 within 60 seconds. Wait for "Linked" on the HUD.
 4. Each player presses F6. Compare the two Agility and flight readings.
 
@@ -26,6 +28,7 @@ W A S D       Steer relative to your view.
 Space         Climb.
 Left Ctrl     Descend. Holding down against the ground ends flight.
 H             Raise the Holy Shield while carrying the Rosary.
+              Release Ctrl first. UE4SS binds Ctrl+H to a developer tool.
 Q             Smite with the Avenging Crucifix equipped.
 F6            Show Agility, remaining range and both cooldowns.
 Shift + F6    Retry the check for missing starter items.
@@ -41,9 +44,10 @@ At zero range the wings lower you. Test near level ground first.
 RELICS
 
 The two relics use VEIN's Morning Star and Rosary inventory items so
-they can use normal multiplayer inventory and saves. The mod requests
-new names when granting missing items. The game may still show the
-original names or icons. Any copy of the corresponding item works.
+they can use normal multiplayer inventory and saves. The default inventory names and
+icons stay intact. Any copy of the corresponding item works. The host
+checks for one missing item at a time and spaces grants by at least two
+game seconds across both players. Allow about 15 seconds after pairing.
 If you already have one, the mod counts it toward your kit.
 
 Avenging Crucifix   Equip the Morning Star to see the cross. Ordinary
@@ -80,23 +84,47 @@ below, without quotes or a slash. The host must still invite with F7.
 
 TROUBLESHOOTING
 
+If a crash occurs, keep the last logs and dump before relaunching.
+The following paths are relative to Steam's VEIN game folder.
+
+  Vein\Binaries\Win64\ue4ss\UE4SS.log
+  Vein\Saved\Logs\Vein.log
+  Vein\Saved\Crashes\  (newest folder on the PC that crashed)
+
+Record who hosted, who joined and whether you pressed F7. In UE4SS.log
+look for the last [Seraph] BEGIN number without a corresponding END or
+ERROR, especially near a kit pass, asset load or attachment. Nested
+operations have their own numbers. A buffered or incomplete log can
+only narrow the search. Lua cannot catch a native access violation.
+
 If neither player gets a status message, start with the host in solo.
-Check for "[Seraph] Duo 1.0.0" in the UE4SS log under the game's
+Check for "[Seraph] Duo 1.0.1" in the UE4SS log under the game's
 Vein\Binaries\Win64\ue4ss folder. Verify the loader DLLs exist and
 the empty enabled.txt marker is present beside this guide. An existing
 loader is kept as installed. The installer cannot verify its exact build.
 
 If the guest gets no response, close chat and menus. Stand together in
 the open, then repeat the F7 sequence. Look for "Listening for Server_Say"
-in the host log and "Listening for Client_SendNotification" on the guest.
-If either hook is missing, check both loader versions. If both are
+in the host log after F7 and "Listening for Client_SendNotification" on
+the guest after startup. Solo play needs neither hook. The host never
+registers the guest notification hook. If the expected hook is missing,
+check both loader versions. If both are
 present, try the manual Local chat commands. F6 can resync flight state.
 
-If the models cause a problem, try simpleWings = true in the config, or
-visuals = false to test powers without models. Restart after any change.
-Model-Preview.png shows the generated geometry outside the game.
+DIAGNOSTIC SETTINGS
 
-To remove Seraph, close VEIN and move only the Seraph folder out of
-Vein\Binaries\Win64\ue4ss\Mods. To restore 0.9.0, copy its backup from
-SeraphBackups in the Steam game folder into Mods and name it Seraph.
-The loader and any ordinary items saved by VEIN remain in place.
+Edit Scripts\seraph_config.lua only with VEIN closed. Restart between
+tests. Change one setting at a time on the PC being tested.
+
+visuals = false       Skip all models, including the equipment graphics.
+autoKit = false       Skip automatic grants. Shift + F6 requests the kit.
+enableHooks = false   Disable co-op messages and pairing for isolation.
+traceNative = true    Keep diagnostic entries on during the first test.
+
+By default simpleWings = true uses basic shapes for all three models.
+The wings stay attached and change pose for flight. animateWings = false
+keeps the pose still between transitions. Model-Preview.png shows the
+optional detailed meshes, which use the experimental procedural path.
+Use simpleWings = false only after a stable baseline to test those meshes.
+The optional labelItems setting defaults to false. If enabled, it requests
+labels only on newly granted items that already support them.

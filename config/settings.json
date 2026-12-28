@@ -27,7 +27,12 @@
   "weaponTwist": 0,
   "wingBack": 22,
   "wingHeight": 42,
+  "startupSeconds": 15,
+  "autoKit": true,
   "visuals": true,
-  "simpleWings": false,
-  "labelItems": true
+  "simpleWings": true,
+  "animateWings": false,
+  "labelItems": false,
+  "enableHooks": true,
+  "traceNative": true
 }

@@ -3,7 +3,7 @@ on:
   pull_request:
   workflow_dispatch:
   push:
-    tags: ['v*', '!v0.9.0-alpha.1']
+    tags: ['v*', '!v1.0.1-beta.1']
 permissions:
   contents: read
 jobs:

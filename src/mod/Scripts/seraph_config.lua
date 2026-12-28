@@ -20,6 +20,12 @@ return {
     -- "auto" uses the long axis of the original weapon. Or choose X, Y or Z.
     weaponAxis = "auto", weaponFlip = false, weaponTwist = 0,
     weaponOffset = { X=0, Y=0, Z=0 }, wingBack = 22, wingHeight = 42,
-    -- Diagnostic choices for an incompatible game or loader update.
-    visuals = true, simpleWings = false, labelItems = true
+    -- The host checks both characters before starting the timer. The guest
+    -- waits for the local character and the two replicated player states.
+    startupSeconds = 15, autoKit = true,
+    -- Keep model arrays, animation and item labeling out of the default path.
+    -- Set simpleWings to false for the experimental procedural models.
+    visuals = true, simpleWings = true, animateWings = false, labelItems = false,
+    -- Leave these on for the first run. Disable hooks only for solo diagnosis.
+    enableHooks = true, traceNative = true
 }

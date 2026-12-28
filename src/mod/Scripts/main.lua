@@ -1,4 +1,4 @@
--- SERAPH DUO 1.0.0 | private two-player listen server + solo VEIN
+-- SERAPH DUO 1.0.1 | private two-player listen server + solo VEIN
 -- The same scripts run on both PCs. No client has admin or damage powers.
 local cfg=require("seraph_config")
 local U=require("seraph_ue")
@@ -8,13 +8,45 @@ local F=require("seraph_flight")
 local V=require("seraph_visuals")
 local L=require("seraph_link")
 local me,other,offer
+local roster,settled,kitAt
+local waitSeconds=math.max(15,tonumber(cfg.startupSeconds) or 15)
+-- Retain only identities while waiting. Never keep an initial pawn or an
+-- argument borrowed from a hook alive across a load or a map transition.
+local function stable(pc,p,authority,now)
+    local game=U.game()
+    local count=game:GetNumPlayerStates(pc)
+    if not U.ready(p) or not U.same(pc.PlayerState,p.PlayerState)
+        or not U.same(pc.Pawn,p) or not U.valid(p.CharacterMovement)
+        or count<1 or count>2 or (not authority and count~=2)
+        or (authority and game:GetNumPlayerControllers(pc)~=count) then
+        roster=nil
+        return false
+    end
+    local key=(authority and "host" or "guest").."/"..count.."/"..pc:GetAddress()
+        .."/"..p:GetAddress().."/"..pc.PlayerState:GetAddress().."/"..p.CharacterMovement:GetAddress()
+    local guest,pawn
+    if authority and count==2 then
+        guest,pawn=U.other({pc=pc,pawn=p})
+        if not guest or not U.valid(pawn.CharacterMovement) then roster=nil;return false end
+        key=key.."/"..guest:GetAddress().."/"..pawn:GetAddress().."/"..guest.PlayerState:GetAddress()
+            .."/"..pawn.CharacterMovement:GetAddress()
+    end
+    if not roster or roster.key~=key or now<roster.last then
+        roster={key=key,since=now,last=now}
+        U.log(("Waiting %gs for a stable %d-player world"):format(waitSeconds,count))
+        return false
+    end
+    roster.last=now
+    return now-roster.since>=waitSeconds,guest,pawn
+end
 local function context(pc,pawn,role,now)
     local owner=role=="host" or role=="remote"
-    local level=owner and U.safe("read Agility",U.level,pawn) or 0
     local c={pc=pc,pawn=pawn,move=pawn.CharacterMovement,role=role,
         guest=role=="guest",remote=role=="remote",authority=owner,weapon={},ward={},
-        attempts=0,nextGrant=now+1.5,statsAt=now+2,equipAt=now,guardAt=now,
-        state=R.new(level,now),keyWasDown={},last={},nextScan=now,shieldUntil=0}
+        attempts=0,nextGrant=now+2,statsAt=now+9,equipAt=now,guardAt=now,
+        drawAt=now+0.5,keyWasDown={},last={},nextScan=now,shieldUntil=0}
+    local level=owner and U.safe("read Agility",U.level,pawn,c) or 0
+    c.state=R.new(level,now)
     if owner then c.hostPC=c.remote and me.pc or pc end
     if c.remote then c.feedback=function(msg) L.notify(c.pc,msg) end end
     V.init(c)
@@ -43,16 +75,21 @@ local function unlink()
     end
 end
 local function leave()
+    roster,settled,kitAt=nil,false,0
+    L.disable()
     unlink()
     drop(me)
     me=nil
     L.drain()
 end
 local function render(c,now,dt)
-    if not cfg.visuals then return end
+    if not cfg.visuals or now<c.drawAt then return end
     if now>=c.equipAt then
-        c.equipAt=now+0.12
-        c.held=U.safe("equipment",E.equipped,c)
+        c.equipAt=now+0.25
+        if not c.equipmentChecked then
+            c.held=U.safe("equipment",U.trace,c,"first equipped item",E.equipped,c)
+            c.equipmentChecked=true
+        else c.held=U.safe("equipment",E.equipped,c) end
     end
     U.safe("draw "..c.role,V.update,c,now,dt,c.held)
 end
@@ -109,8 +146,8 @@ local function pollAuthority(c,now,dt,active,a)
         if s.shieldEnd>0 then E.checkShield(c,now) end
     end
     if now>=c.statsAt then
-        c.statsAt=now+2
-        local level=U.safe("Agility",U.level,c.pawn)
+        c.statsAt=now+10
+        local level=U.safe("Agility",U.level,c.pawn,c)
         if level and level~=s.level then
             R.level(s,level)
             U.say(c,"Agility "..level.."  |  Wing range "..s.capacity.." m")
@@ -120,14 +157,18 @@ local function pollAuthority(c,now,dt,active,a)
         U.say(c,R.status(s,now))
         if c.remote and s.phase~="ground" then flightNotice(c) end
     end
-    if a.kit then U.safe("kit retry",E.retry,c,now) end
-    U.safe("starter kit",E.start,c,now)
+    if settled and a.kit then U.safe("kit retry",U.trace,c,"retry kit",E.retry,c,now) end
+    -- Keep two players' inventory passes on separate game ticks too.
+    if settled and not c.grantsComplete and now>=c.nextGrant and now>=kitAt then
+        kitAt=now+0.25
+        U.safe("starter kit",U.trace,c,"kit pass",E.start,c,now)
+    end
     if busy(c) then
         if s.phase~="ground" then F.release(c) end
         if s.shieldEnd>0 then E.lower(c) end
     else
-        if active and a.shield then U.safe("shield",E.shield,c,now) end
-        if active and a.smite then U.safe("smite",E.smite,c,now) end
+        if active and a.shield then U.safe("shield",U.trace,c,"shield",E.shield,c,now) end
+        if active and a.smite then U.safe("smite",U.trace,c,"smite",E.smite,c,now) end
         F.update(c,now,dt,active,active and a.wings)
     end
     publish(c,now)
@@ -152,16 +193,15 @@ local function linkGuest(pc,p,now)
     U.log("Paired guest on listen host.")
 end
 local delay={wings=0.45,shield=0.7,smite=0.7,kit=3,status=1.0}
-local function host(now,dt,active,a,batch)
+local function host(now,dt,active,a,batch,pc,p)
     local remoteActions={}
-    local pc,p
-    if a.pair or other or offer or #batch>0 then pc,p=U.other(me) end
+    if not settled then pc,p=nil,nil end
     if other and not samePlayer(other,pc,p) then unlink() end
     if offer and (now>offer.untilTime or not samePlayer(offer,pc,p)) then offer=nil end
     if a.pair then
-        L.enable()
-        if not L.ready("request") then U.say(me,"Missing Server_Say hook. See UE4SS.log.")
+        if not settled then U.log("Invite after the 15-second readiness check.")
         elseif not pc then U.say(me,"Invite after one guest has fully entered the world.")
+        elseif not L.enable(me,pc,p) then U.say(me,"Missing Server_Say hook. See UE4SS.log.")
         else
             offer={pc=pc,pawn=p,identity=pc.PlayerState,untilTime=now+60}
             if L.notify(pc,L.invite) then U.say(me,"Invite sent. Guest accepts with F7 within 60s.")
@@ -188,6 +228,7 @@ local function host(now,dt,active,a,batch)
             end
         end
     end
+    if not other and not offer and L.ready("request") then L.disable() end
     pollAuthority(me,now,dt,active,a)
     if other then pollAuthority(other,now,dt,true,remoteActions) end
 end
@@ -265,17 +306,27 @@ local idle=0
 local function tick()
     if not me then
         if idle>0 then idle=idle-1;return end
-        idle=15
+        idle=7
         local pc,pawn=U.player()
-        if not pc or not U.valid(pawn.CharacterMovement) then return end
+        if not pc or not U.valid(pawn.CharacterMovement) then roster=nil;return end
         local authority=pawn:HasAuthority() and pc:HasAuthority()
-        if authority and U.game():GetNumPlayerControllers(pc)>2 then return end
-        me=context(pc,pawn,authority and "host" or "guest",U.game():GetTimeSeconds(pc))
-        L.enable()
+        local game=U.game()
+        if game:IsGamePaused(pc) then return end
+        local now=game:GetTimeSeconds(pc)
+        if not stable(pc,pawn,authority,now) then return end
+        settled,kitAt=true,now
+        me=context(pc,pawn,authority and "host" or "guest",now)
+        me.identity=pc.PlayerState
         U.log("Character ready: "..me.role..".")
+        if cfg.enableHooks and game:GetNumPlayerStates(pc)==2 then
+            U.say(me,me.guest and "Seraph ready | Wait for the F7 invite" or "Seraph ready | F7 to invite")
+        end
+        if me.guest then L.enable(me,pc,pawn) end
     end
     if not U.valid(me.pc) or not U.valid(me.pawn) or not U.valid(me.move)
       or not U.same(me.pc.Pawn,me.pawn) or not me.pawn:IsAlive()
+      or not U.same(me.identity,me.pc.PlayerState) or not U.same(me.identity,me.pawn.PlayerState)
+      or not U.same(me.move,me.pawn.CharacterMovement) or not me.pc:IsLocalController()
       or me.authority~=me.pawn:HasAuthority() then leave();return end
     local game=U.game()
     if game:IsGamePaused(me.pc) then return end
@@ -285,10 +336,20 @@ local function tick()
     end
     local dt=math.min(0.25,now-me.state.lastTime)
     me.state.lastTime=now
+    if me.guest and game:GetNumPlayerStates(me.pc)~=2 then leave();return end
+    local remotePC,remotePawn
+    if me.authority then
+        local wasSettled=settled
+        settled,remotePC,remotePawn=stable(me.pc,me.pawn,true,now)
+        if settled and not wasSettled then
+            me.nextGrant=math.max(now+2,me.nextGrant)
+            U.say(me,roster and game:GetNumPlayerStates(me.pc)==2 and "Seraph ready | F7 to invite" or "Seraph ready")
+        end
+    end
     local active=not busy(me) and not me.pc.bShowMouseCursor and not me.pc:IsMoveInputIgnored()
     local a=keys(me,active)
     local batch=L.drain()
-    if me.authority then host(now,dt,active,a,batch)
+    if me.authority then host(now,dt,active,a,batch,remotePC,remotePawn)
     else guest(now,dt,active,a,batch) end
 end
 local running=false
@@ -303,7 +364,8 @@ local function update()
     end
     running=false
 end
-U.log("Duo 1.0.0 | Waiting for a character.")
+U.log("Duo 1.0.1 | Waiting for a character. Simple="..tostring(cfg.simpleWings)
+    .." visuals="..tostring(cfg.visuals).." kit="..tostring(cfg.autoKit).." hooks="..tostring(cfg.enableHooks))
 if type(LoopInGameThreadWithDelay)=="function" then
     LoopInGameThreadWithDelay(25,update)
 else

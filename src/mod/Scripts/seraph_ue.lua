@@ -5,6 +5,22 @@ local warned,assets={},{}
 function U.log(msg)
     print("[Seraph] "..tostring(msg).."\n")
 end
+-- A missing END narrows the last native operation, but a process crash
+-- cannot be caught by Lua and the log itself may still be buffered.
+local serial=0
+function U.trace(ctx,name,fn,...)
+    if not cfg.traceNative then return fn(...) end
+    serial=serial+1
+    local prefix=("#%d %s %s"):format(serial,ctx and ctx.role or "local",name)
+    U.log("BEGIN "..prefix)
+    local result=table.pack(pcall(fn,...))
+    if not result[1] then
+        U.log("ERROR "..prefix.." "..tostring(result[2]))
+        error(result[2],0)
+    end
+    U.log("END "..prefix)
+    return table.unpack(result,2,result.n)
+end
 function U.once(key,msg)
     if not warned[key] then warned[key]=true; U.log(msg) end
 end
@@ -20,23 +36,27 @@ function U.same(a,b)
     return U.valid(a) and U.valid(b) and a:GetAddress()==b:GetAddress()
 end
 
-function U.asset(path,load)
+function U.asset(path,load,ctx)
     local obj=assets[path]
     if U.valid(obj) then return obj end
-    obj=StaticFindObject(path)
+    local function find()
+        if load then return U.trace(ctx,"StaticFindObject "..path,StaticFindObject,path) end
+        return StaticFindObject(path)
+    end
+    obj=find()
     if load and not U.valid(obj) then
         local packageName=path:match("^([^%.]+)")
-        pcall(LoadAsset,packageName)
-        obj=StaticFindObject(path)
+        pcall(U.trace,ctx,"LoadAsset "..packageName,LoadAsset,packageName)
+        obj=find()
         if not U.valid(obj) then
-            pcall(LoadAsset,path)
-            obj=StaticFindObject(path)
+            pcall(U.trace,ctx,"LoadAsset "..path,LoadAsset,path)
+            obj=find()
         end
     end
     if U.valid(obj) then assets[path]=obj; return obj end
 end
-function U.bp(path)
-    return U.asset(path.."."..path:match("([^/]+)$").."_C",true)
+function U.bp(path,ctx)
+    return U.asset(path.."."..path:match("([^/]+)$").."_C",true,ctx)
 end
 function U.game() return assert(U.asset("/Script/Engine.Default__GameplayStatics")) end
 function U.system() return assert(U.asset("/Script/Engine.Default__KismetSystemLibrary")) end
@@ -47,7 +67,7 @@ function U.say(ctx,msg)
         return
     end
     if cfg.showNotifications then
-        U.safe("notification",function()
+        U.safe("notification",U.trace,ctx,"local Client_SendNotification",function()
             ctx.pc:Client_SendNotification(FText(msg),0,2.6)
         end)
     end
@@ -120,12 +140,14 @@ function U.player()
     return pc,pawn
 end
 
-function U.level(pawn)
-    local stats=pawn:GetStats()
+function U.level(pawn,ctx)
+    local stats=U.trace(ctx,"GetStats",function() return pawn:GetStats() end)
     if not U.valid(stats) then return end
     local stat=pawn.AgilityStat
-    if not U.valid(stat) then stat=U.bp("/Game/Vein/Stats/ST_Agility") end
-    if U.valid(stat) then return stats:GetStatLevel(stat) end
+    if not U.valid(stat) then stat=U.bp("/Game/Vein/Stats/ST_Agility",ctx) end
+    if U.valid(stat) then
+        return U.trace(ctx,"GetStatLevel",function() return stats:GetStatLevel(stat) end)
+    end
 end
 
 local keys={}

@@ -9,7 +9,7 @@ local WALK,NAV,FALL,FLY=1,2,3,5
 local function ground(mode) return mode==WALK or mode==NAV end
 
 local function sync(c)
-    if c.remote then U.safe("movement replication",function() c.pawn:ForceNetUpdate() end) end
+    if c.remote then U.safe("movement replication",U.trace,c,"ForceNetUpdate",function() c.pawn:ForceNetUpdate() end) end
 end
 local function restore(c)
     local m=c.move
@@ -27,7 +27,7 @@ local function restore(c)
 end
 function F.release(c)
     if c.state.phase=="flight" and U.valid(c.move) and c.move.MovementMode==FLY then
-        U.safe("leave flight",function() c.move:SetMovementMode(FALL,0) end)
+        U.safe("leave flight",U.trace,c,"release flight",function() c.move:SetMovementMode(FALL,0) end)
     end
     restore(c)
 end
@@ -46,7 +46,7 @@ local function fly(c,now,speed)
     if c.oldBrake==nil then c.oldBrake=m.BrakingDecelerationFlying end
     m.MaxFlySpeed=100*speed
     m.BrakingDecelerationFlying=4200
-    m:SetMovementMode(FLY,0)
+    U.trace(c,"SetMovementMode flight",function() m:SetMovementMode(FLY,0) end)
     if m.MovementMode~=FLY then restore(c);return false end
     c.state.phase,c.phaseAt,c.speed="flight",now,speed
     sync(c)
@@ -60,8 +60,10 @@ local function descend(c,now)
     c.oldGravity,c.oldAir=m.GravityScale,m.AirControl
     m.GravityScale=0.22
     m.AirControl=0
-    m:StopMovementImmediately()
-    if m.MovementMode==FLY then m:SetMovementMode(FALL,0) end
+    U.trace(c,"StopMovementImmediately",function() m:StopMovementImmediately() end)
+    if m.MovementMode==FLY then
+        U.trace(c,"SetMovementMode descent",function() m:SetMovementMode(FALL,0) end)
+    end
     c.state.phase,c.phaseAt="glide",now
     sync(c)
 end

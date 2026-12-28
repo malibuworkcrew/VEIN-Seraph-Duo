@@ -10,49 +10,71 @@ L.linked="Linked. G wings, H shield, Q smite, F6 status."
 L.closed="Link ended."
 local actions={join=true,wings=true,shield=true,smite=true,status=true,kit=true}
 local inbox,installed={},{}
+local listening,expected
 local function unpackArg(x)
     if type(x)=="string" then return x end
     return x:get()
 end
 local function receive(kind,context,message,channel)
-    if #inbox>=24 then return end
+    if kind~=listening or #inbox>=24 or not expected then return end
     local pc=unpackArg(context)
-    if not U.valid(pc) then return end
-    local val=unpackArg(message)
-    local str=type(val)=="string" and val or val:ToString()
-    if type(str)~="string" or #str>160 then return end
+    if not U.valid(pc) or pc:GetAddress()~=expected.controller then return end
+    local p=pc.Pawn
+    if not U.valid(p) or p:GetAddress()~=expected.pawn then return end
     if kind=="request" then
         if not pc:HasAuthority() or pc:IsLocalController() then return end
-        str=str:lower():match("^%s*seraph (%a+)%s*$")
-        if not actions[str] then return end
         local cls=channel and unpackArg(channel)
         if not U.valid(cls) or cls:GetFName():ToString()~="CC_Local_C" then return end
+    elseif not pc:IsLocalController() or pc:HasAuthority() then return end
+    -- Only read a borrowed message once its sender, role and channel match.
+    local str=U.trace(nil,"read "..kind.." payload",function()
+        local val=unpackArg(message)
+        return type(val)=="string" and val or val:ToString()
+    end)
+    if type(str)~="string" or #str>160 then return end
+    if kind=="request" then
+        str=str:lower():match("^%s*seraph (%a+)%s*$")
+        if not actions[str] then return end
     else
-        if not pc:IsLocalController() or pc:HasAuthority() or str:sub(1,#tag)~=tag then return end
+        if str:sub(1,#tag)~=tag then return end
         str=str:sub(#tag+1)
     end
-    local p=pc.Pawn
-    if not U.valid(p) then return end
     -- Never retain a borrowed RemoteUnrealParam or the original message.
     inbox[#inbox+1]={kind=kind,controller=pc:GetAddress(),pawn=p:GetAddress(),value=str}
 end
 local function attach(kind,name)
     if installed[kind] then return end
     local path="/Script/Vein.VeinPlayerController:"..name
-    local ok,info=pcall(function()
+    local ok,info,post=pcall(U.trace,nil,"RegisterHook "..name,function()
         return RegisterHook(path,function(context,message,channel)
             U.safe("read "..kind,receive,kind,context,message,channel)
         end)
     end)
-    if ok then installed[kind]=true;U.log("Listening for "..name)
+    if ok and type(info)=="number" and type(post)=="number" then
+        installed[kind]={path=path,pre=info,post=post}
+        U.log("Listening for "..name)
     else U.once("hook "..kind,"Could not register "..name..": "..tostring(info)) end
 end
 
-function L.enable()
-    attach("request","Server_Say")
-    attach("notice","Client_SendNotification")
+function L.disable()
+    local prior=listening
+    listening,expected,inbox=nil,nil,{}
+    local hook=prior and installed[prior]
+    if hook and type(UnregisterHook)=="function" then
+        local ok=pcall(U.trace,nil,"UnregisterHook "..prior,UnregisterHook,hook.path,hook.pre,hook.post)
+        if ok then installed[prior]=nil end
+    end
 end
-function L.ready(kind) return installed[kind]==true end
+function L.enable(c,pc,pawn)
+    if not cfg.enableHooks or not U.valid(pc) or not U.valid(pawn) then return false end
+    local kind=c.guest and "notice" or "request"
+    if listening and listening~=kind then L.disable() end
+    expected={controller=pc:GetAddress(),pawn=pawn:GetAddress()}
+    listening=kind
+    attach(kind,c.guest and "Client_SendNotification" or "Server_Say")
+    return installed[kind]~=nil
+end
+function L.ready(kind) return listening==kind and installed[kind]~=nil end
 function L.drain()
     local batch=inbox
     inbox={}
@@ -64,7 +86,7 @@ function L.matches(c,e)
 end
 function L.notify(pc,message)
     if not U.valid(pc) or not pc:HasAuthority() or pc:IsLocalController() then return false end
-    local ok,why=pcall(function()
+    local ok,why=pcall(U.trace,nil,"guest Client_SendNotification",function()
         pc:Client_SendNotification(FText(tag..message),0,3.5)
     end)
     if not ok then U.once("duo notification","Could not send guest HUD notice: "..tostring(why)) end
@@ -75,8 +97,8 @@ function L.request(c,action)
     local message="Seraph "..action
     if cfg.chatShortcuts then
         local ok,why=pcall(function()
-            local localChat=assert(U.bp("/Game/Vein/ChatCommands/CC_Local"),"CC_Local missing")
-            c.pc:Say(message,localChat)
+            local localChat=assert(U.bp("/Game/Vein/ChatCommands/CC_Local",c),"CC_Local missing")
+            U.trace(c,"Local Say "..action,function() c.pc:Say(message,localChat) end)
         end)
         if ok then return true end
         U.once("chat command",tostring(why))
