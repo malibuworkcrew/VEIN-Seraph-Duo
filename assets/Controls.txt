@@ -1,4 +1,4 @@
-SERAPH DUO 1.0.1  /  VEIN
+SERAPH DUO 1.0.2  /  VEIN
 Windows Steam 0.026 Hotfix 4, build 27633231  |  VEINStable UE4SS 4.x
 
 Use the same build on both PCs. This release targets private games with
@@ -15,10 +15,27 @@ PAIRING
 3. The guest presses F7 within 60 seconds. Wait for "Linked" on the HUD.
 4. Each player presses F6. Compare the two Agility and flight readings.
 
-Repeat this sequence after changing characters, rejoining or losing the
-link. Either PC can host. The host's own wings and kit start automatically.
+Repeat this sequence after rejoining, a change in players, or a lost link.
+Either PC can host. The host's own wings and kit start automatically.
 The guest's powers and both views of the guest's wings start after pairing.
 A third player disables powers. There is no dedicated server support.
+
+RECOVERY IN 1.0.2
+
+Brief loading transitions keep the accepted pair when both live
+characters and their controllers still match. A missing view of the
+other player only affects that character's cosmetic overlay.
+
+After a death, allow at least 15 seconds after both characters load.
+Seraph tries to restore the pair when the same controllers and player
+states remain. The new character gets a fresh check for missing gear.
+If VEIN replaces a player state, pair again. A new connection always
+requires F7. Automatic recovery sends no Local chat messages.
+
+If flight vanishes and you see a mace, keep the Morning Star. Check F6.
+If your range is missing, have the host press F7, then accept within
+60 seconds. For manual acceptance, type Seraph join in Local chat.
+Equip the Morning Star again once linked. Shift + F6 only retries gear.
 
 CONTROLS
 
@@ -98,7 +115,7 @@ operations have their own numbers. A buffered or incomplete log can
 only narrow the search. Lua cannot catch a native access violation.
 
 If neither player gets a status message, start with the host in solo.
-Check for "[Seraph] Duo 1.0.1" in the UE4SS log under the game's
+Check for "[Seraph] Duo 1.0.2" in the UE4SS log under the game's
 Vein\Binaries\Win64\ue4ss folder. Verify the loader DLLs exist and
 the empty enabled.txt marker is present beside this guide. An existing
 loader is kept as installed. The installer cannot verify its exact build.
@@ -118,6 +135,7 @@ tests. Change one setting at a time on the PC being tested.
 
 visuals = false       Skip all models, including the equipment graphics.
 autoKit = false       Skip automatic grants. Shift + F6 requests the kit.
+resumePair = false    Require manual pairing again after a respawn.
 enableHooks = false   Disable co-op messages and pairing for isolation.
 traceNative = true    Keep diagnostic entries on during the first test.
 

@@ -1,4 +1,4 @@
--- SERAPH DUO 1.0.1 | private two-player listen server + solo VEIN
+-- SERAPH DUO 1.0.2 | private two-player listen server + solo VEIN
 -- The same scripts run on both PCs. No client has admin or damage powers.
 local cfg=require("seraph_config")
 local U=require("seraph_ue")
@@ -10,6 +10,43 @@ local L=require("seraph_link")
 local me,other,offer
 local roster,settled,kitAt
 local waitSeconds=math.max(15,tonumber(cfg.startupSeconds) or 15)
+-- An accepted invitation follows this connection, never a controller
+-- index, display name or saved player ID. Do not keep the old pawn.
+local bond
+local function peerState(game,pc)
+    local a,b=game:GetPlayerState(pc,0),game:GetPlayerState(pc,1)
+    if U.same(a,pc.PlayerState) then return b end
+    if U.same(b,pc.PlayerState) then return a end
+end
+local function remember(now)
+    bond=nil
+    if not cfg.resumePair then return end
+    local remote=me.authority and other.pc or nil
+    local peer=remote and remote.PlayerState or U.safe("peer state",peerState,U.game(),me.pc)
+    if not U.valid(peer) or U.same(peer,me.identity) then return end
+    bond={pc=me.pc,own=me.identity,remote=remote,peer=peer,host=me.authority,last=now}
+    U.log("Remembering accepted pair for this connection.")
+end
+local function sameSession()
+    local t=bond
+    if not t or not U.valid(t.pc) or not t.pc:IsLocalController()
+        or not U.same(t.own,t.pc.PlayerState) or not U.valid(t.peer)
+        or t.pc:HasAuthority()~=t.host then return false end
+    local game=U.game()
+    if game:GetNumPlayerStates(t.pc)~=2 then return false end
+    local now=game:GetTimeSeconds(t.pc)
+    if now<t.last then return false end
+    t.last=now
+    if not t.host then return U.same(t.peer,peerState(game,t.pc)) end
+    if not U.valid(t.remote) or not U.same(t.peer,t.remote.PlayerState)
+        or t.remote:IsLocalController() or not t.remote:HasAuthority()
+        or game:GetNumPlayerControllers(t.pc)~=2 then return false end
+    local a,b=game:GetPlayerController(t.pc,0),game:GetPlayerController(t.pc,1)
+    return (U.same(a,t.pc) and U.same(b,t.remote)) or (U.same(a,t.remote) and U.same(b,t.pc))
+end
+local function canResume()
+    return bond~=nil and U.safe("verify paired connection",sameSession)==true
+end
 -- Retain only identities while waiting. Never keep an initial pawn or an
 -- argument borrowed from a hook alive across a load or a map transition.
 local function stable(pc,p,authority,now)
@@ -59,9 +96,23 @@ local function drop(c)
     if c.role~="observer" then U.safe("restore movement",F.release,c) end
     U.safe("remove models",V.destroy,c)
 end
-local function unlink()
+local function unlink(keep,reason)
+    keep=keep and canResume()
+    if keep then
+        U.log("Pair paused: "..reason)
+    else
+        if bond or other or (me and me.linked) then U.log("Pair ended: "..reason) end
+        bond=nil
+    end
     if other and other.remote and U.valid(other.pc) and U.same(other.pc.Pawn,other.pawn) then
-        L.notify(other.pc,L.closed)
+        if keep and U.valid(other.pawn) and other.pawn:IsAlive() then
+            local s=other.state
+            bond.survivor={address=other.pawn:GetAddress(),charge=s.charge,
+                shield=s.shieldReady,smite=s.smiteReady,kit=other.grantsComplete}
+        end
+        if U.same(other.pc.PlayerState,other.identity) and U.valid(other.pawn) and other.pawn:IsAlive() then
+            L.notify(other.pc,keep and L.paused or L.closed)
+        end
     end
     drop(other)
     other,offer=nil,nil
@@ -72,12 +123,13 @@ local function unlink()
             V.init(me)
         end
         me.linked,me.invited,me.shieldUntil,me.peerState=false,nil,0,nil
+        me.paused=keep and me.guest or false
     end
 end
-local function leave()
+local function leave(keep,reason)
     roster,settled,kitAt=nil,false,0
     L.disable()
-    unlink()
+    unlink(keep,reason or "session reset")
     drop(me)
     me=nil
     L.drain()
@@ -178,28 +230,66 @@ end
 local function samePlayer(c,pc,p)
     return c and U.same(pc,c.pc) and U.same(p,c.pawn) and U.same(c.identity,pc.PlayerState)
 end
-local function linkGuest(pc,p,now)
+local function linkGuest(pc,p,now,restore)
     other=context(pc,p,"remote",now)
     other.identity=pc.PlayerState
     other.sentPhase="ground"
     offer=nil
-    if not L.notify(pc,L.linked) then
+    local prior=restore and bond and bond.survivor
+    if prior and prior.address==p:GetAddress() then
+        other.state.charge=math.min(other.state.capacity,prior.charge)
+        other.state.shieldReady,other.state.smiteReady=prior.shield,prior.smite
+        other.grantsComplete=prior.kit
+    end
+    if not L.notify(pc,restore and L.restored or L.linked) then
         drop(other);other=nil
+        bond=nil
         U.say(me,"Check the guest notification channel")
         return
     end
+    remember(now)
     me.sentShield=0
-    U.say(me,"Seraph Duo linked. Both players have independent powers.")
-    U.log("Paired guest on listen host.")
+    U.say(me,restore and "Seraph Duo | Pair restored" or "Seraph Duo linked. Both players have independent powers.")
+    U.log(restore and "Restored guest on listen host." or "Paired guest on listen host.")
 end
 local delay={wings=0.45,shield=0.7,smite=0.7,kit=3,status=1.0}
 local function host(now,dt,active,a,batch,pc,p)
     local remoteActions={}
-    if not settled then pc,p=nil,nil end
-    if other and not samePlayer(other,pc,p) then unlink() end
+    if bond and not other and not canResume() then
+        unlink(false,"connection changed during respawn")
+        L.disable()
+    end
+    -- World partition streaming can make stable() return false for one
+    -- frame. An existing pair with both live identities is still valid.
+    -- Keep movement/ward timers running and defer all new kit writes.
+    if not settled then
+        pc,p=nil,nil
+        if other and canResume() and U.same(other.pc,bond.remote)
+            and U.same(other.pc.Pawn,other.pawn) and other.pawn:IsAlive()
+            and U.same(other.identity,other.pawn.PlayerState)
+            and U.same(other.move,other.pawn.CharacterMovement) and other.pawn:HasAuthority() then
+            pc,p=other.pc,other.pawn
+            if not other.streaming then U.log("Keeping paired guest while loading.");other.streaming=true end
+        end
+    elseif other and other.streaming then
+        other.streaming=nil
+        U.log("Both characters stable again. Pair retained.")
+    end
+    if other and not samePlayer(other,pc,p) then
+        unlink(true,"guest character unavailable")
+        L.disable()
+    end
+    if not other and bond and settled then
+        if pc and U.same(pc,bond.remote) and U.same(me.pc,bond.pc) and canResume()
+            and L.enable(me,pc,p) then
+            linkGuest(pc,p,now,true)
+        else
+            unlink(false,"connection changed or hook unavailable")
+        end
+    end
     if offer and (now>offer.untilTime or not samePlayer(offer,pc,p)) then offer=nil end
     if a.pair then
-        if not settled then U.log("Invite after the 15-second readiness check.")
+        if not settled then U.say(me,"Wait for both characters to finish loading before F7.")
         elseif not pc then U.say(me,"Invite after one guest has fully entered the world.")
         elseif not L.enable(me,pc,p) then U.say(me,"Missing Server_Say hook. See UE4SS.log.")
         else
@@ -237,9 +327,14 @@ local function notice(msg,now)
     if msg==L.invite then
         me.invited=now+60
         U.log("Received pairing invitation. F7 accepts.")
-    elseif msg==L.closed then unlink()
+    elseif msg==L.closed then unlink(false,"host ended the link")
+    elseif msg==L.paused and me.linked then unlink(true,"host respawning")
+    elseif msg==L.restored and canResume() then
+        me.linked,me.paused,me.invited=true,false,nil
+        U.log("Host confirmed automatic pair restoration.")
     elseif msg==L.linked and (me.linked or (me.invited and now<=me.invited+3)) then
-        me.linked=true;me.invited=nil
+        me.linked=true;me.invited=nil;me.paused=false
+        remember(now)
         U.log("Linked to listen host.")
     elseif me.linked then
         local speed=msg:match("^Flying at (%d+) m/s | %d+ m left$")
@@ -262,7 +357,10 @@ local function observe(now,dt)
         local p=U.partner(me.pawn)
         if other and not U.same(p,other.pawn) then drop(other);other=nil end
         if p and not other then
-            if me.peerState and not U.same(me.peerState,p.PlayerState) then unlink();return end
+            -- Losing sight of an actor, or finding a stale replica, affects
+            -- only its cosmetic overlay. It cannot revoke the local link.
+            if bond and not U.same(bond.peer,p.PlayerState) then return end
+            if me.peerState and not U.same(me.peerState,p.PlayerState) then return end
             me.peerState=p.PlayerState
             other=context(nil,p,"observer",now)
         end
@@ -276,7 +374,7 @@ local function observe(now,dt)
 end
 local function guest(now,dt,active,a,batch)
     if U.game():GetNumPlayerStates(me.pawn)~=2 then
-        if me.linked or me.invited then unlink() end
+        if me.linked or me.invited then unlink(false,"player count changed") end
         return
     end
     for _,e in ipairs(batch) do
@@ -286,7 +384,12 @@ local function guest(now,dt,active,a,batch)
         L.request(me,"join")
         a.pair=false
     elseif not me.linked then
-        if a.pair then U.say(me,"Have your host press F7 to invite you.") end
+        if (a.pair or a.wings or a.shield or a.smite or a.status or a.kit) and now>=(me.hintAt or 0) then
+            me.hintAt=now+3
+            if me.invited and now<=me.invited then U.say(me,"Seraph | Press F7 to accept the invitation.")
+            elseif me.paused then U.say(me,"Seraph | Waiting for host. F7 on both PCs can refresh the pair.")
+            else U.say(me,"Seraph unpaired | Host presses F7 first, then you press F7.") end
+        end
         return
     end
     if not me.linked then return end
@@ -307,6 +410,10 @@ local function tick()
     if not me then
         if idle>0 then idle=idle-1;return end
         idle=7
+        if bond and not canResume() then
+            U.log("Forgot pair while waiting: connection or player state changed.")
+            bond=nil
+        end
         local pc,pawn=U.player()
         if not pc or not U.valid(pawn.CharacterMovement) then roster=nil;return end
         local authority=pawn:HasAuthority() and pc:HasAuthority()
@@ -317,33 +424,43 @@ local function tick()
         settled,kitAt=true,now
         me=context(pc,pawn,authority and "host" or "guest",now)
         me.identity=pc.PlayerState
+        if bond and (bond.host~=authority or not U.same(pc,bond.pc)) then bond=nil end
         U.log("Character ready: "..me.role..".")
-        if cfg.enableHooks and game:GetNumPlayerStates(pc)==2 then
+        if not bond and cfg.enableHooks and game:GetNumPlayerStates(pc)==2 then
             U.say(me,me.guest and "Seraph ready | Wait for the F7 invite" or "Seraph ready | F7 to invite")
         end
-        if me.guest then L.enable(me,pc,pawn) end
+        if me.guest and L.enable(me,pc,pawn) and canResume() then
+            -- The host can finish its delay while this hook is offline.
+            -- No chat is sent on recovery. The host still validates every key.
+            me.linked=true
+            U.say(me,"Seraph | Same pair after respawn. F6 to check status.")
+        end
     end
     if not U.valid(me.pc) or not U.valid(me.pawn) or not U.valid(me.move)
       or not U.same(me.pc.Pawn,me.pawn) or not me.pawn:IsAlive()
       or not U.same(me.identity,me.pc.PlayerState) or not U.same(me.identity,me.pawn.PlayerState)
       or not U.same(me.move,me.pawn.CharacterMovement) or not me.pc:IsLocalController()
-      or me.authority~=me.pawn:HasAuthority() then leave();return end
+      or me.authority~=me.pawn:HasAuthority() then leave(true,"local character changed");return end
     local game=U.game()
     if game:IsGamePaused(me.pc) then return end
     local now=game:GetTimeSeconds(me.pc)
     if now<me.state.lastTime or (me.authority and game:GetNumPlayerControllers(me.pc)>2) then
-        leave();return
+        leave(false,"world or player count changed");return
     end
     local dt=math.min(0.25,now-me.state.lastTime)
     me.state.lastTime=now
-    if me.guest and game:GetNumPlayerStates(me.pc)~=2 then leave();return end
+    if me.guest and game:GetNumPlayerStates(me.pc)~=2 then leave(false,"player count changed");return end
+    if me.guest and bond and now>=(me.verifyAt or 0) then
+        me.verifyAt=now+1
+        if not canResume() then unlink(false,"paired player state changed");return end
+    end
     local remotePC,remotePawn
     if me.authority then
         local wasSettled=settled
         settled,remotePC,remotePawn=stable(me.pc,me.pawn,true,now)
         if settled and not wasSettled then
             me.nextGrant=math.max(now+2,me.nextGrant)
-            U.say(me,roster and game:GetNumPlayerStates(me.pc)==2 and "Seraph ready | F7 to invite" or "Seraph ready")
+            if not bond then U.say(me,game:GetNumPlayerStates(me.pc)==2 and "Seraph ready | F7 to invite" or "Seraph ready") end
         end
     end
     local active=not busy(me) and not me.pc.bShowMouseCursor and not me.pc:IsMoveInputIgnored()
@@ -364,7 +481,7 @@ local function update()
     end
     running=false
 end
-U.log("Duo 1.0.1 | Waiting for a character. Simple="..tostring(cfg.simpleWings)
+U.log("Duo 1.0.2 | Waiting for a character. Simple="..tostring(cfg.simpleWings)
     .." visuals="..tostring(cfg.visuals).." kit="..tostring(cfg.autoKit).." hooks="..tostring(cfg.enableHooks))
 if type(LoopInGameThreadWithDelay)=="function" then
     LoopInGameThreadWithDelay(25,update)

@@ -242,7 +242,7 @@ function E.smite(ctx,now)
     U.trace(ctx,"smite GetAllActorsOfClass",function() U.game():GetAllActorsOfClass(ctx.pawn,zombie,targets) end)
     ctx.origin=U.pos(ctx.pawn)
     local count=0
-    for _,target in ipairs(targets.OutActors or targets) do
+    for _,target in ipairs(U.actors(targets)) do
         if U.safe("smite target",hit,ctx,target) then count=count+1 end
     end
     if count>0 then

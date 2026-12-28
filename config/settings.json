@@ -29,6 +29,7 @@
   "wingHeight": 42,
   "startupSeconds": 15,
   "autoKit": true,
+  "resumePair": true,
   "visuals": true,
   "simpleWings": true,
   "animateWings": false,

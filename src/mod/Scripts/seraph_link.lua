@@ -8,6 +8,8 @@ local tag="Seraph Duo | "
 L.invite="Host invites you. F7 to join via local chat."
 L.linked="Linked. G wings, H shield, Q smite, F6 status."
 L.closed="Link ended."
+L.paused="Pair paused for respawn. Wait for both characters."
+L.restored="Pair restored. G wings, H shield, Q smite, F6 status."
 local actions={join=true,wings=true,shield=true,smite=true,status=true,kit=true}
 local inbox,installed={},{}
 local listening,expected

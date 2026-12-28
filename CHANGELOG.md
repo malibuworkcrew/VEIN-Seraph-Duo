@@ -2,6 +2,10 @@
 
 Versions follow the recovered gameplay builds. Prerelease suffixes identify the new packaging. Original game version fields keep the numeric core for loader compatibility.
 
+## v1.0.2-beta.1
+
+Improve pairing recovery and restoration of the relic visuals.
+
 ## v1.0.1-beta.1
 
 Delay startup and default to simpler visuals to investigate the host crash.

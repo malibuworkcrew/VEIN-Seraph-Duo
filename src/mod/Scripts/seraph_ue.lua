@@ -29,8 +29,15 @@ function U.safe(key,fn,...)
     if ok then return a,b,c end
     U.once(key,key.." - "..tostring(a))
 end
+local function validObject(obj)
+    return obj.IsValid and obj:IsValid()
+end
 function U.valid(obj)
-    return obj~=nil and obj:IsValid()
+    if obj==nil then return false end
+    -- A borrowed parameter (and some expired wrappers) has no IsValid.
+    -- Only array readers may unwrap these, while their source is in scope.
+    local ok,valid=pcall(validObject,obj)
+    return ok and valid==true
 end
 function U.same(a,b)
     return U.valid(a) and U.valid(b) and a:GetAddress()==b:GetAddress()
@@ -98,6 +105,55 @@ function U.other(host)
     return remote,p
 end
 
+-- GetAllActorsOfClass can populate the Lua out table directly or return
+-- an OutActors field. TArray:ForEach borrows each element as a parameter.
+-- Resolve the parameter inside its callback and keep only concrete actors.
+local function unwrap(entry)
+    for depth=0,2 do
+        if entry==nil then return end
+        local kind=entry.type and entry:type()
+        if kind and kind~="RemoteUnrealParam" and kind~="LocalUnrealParam" then return entry end
+        if not kind and entry.IsValid then return entry end
+        local read=entry.get or entry.Get
+        if not read then return entry end
+        if depth==2 then return end
+        entry=read(entry)
+    end
+end
+local function actorRef(entry)
+    local actor=unwrap(entry)
+    if actor and validObject(actor) then return actor,actor:GetAddress() end
+end
+function U.actors(results)
+    local actors,seen={},{}
+    local function append(entry)
+        local ok,actor,address=pcall(actorRef,entry)
+        if not ok then
+            U.once("bad actor parameter","Skipped an unreadable actor parameter.")
+        elseif actor and address and address~=0 and not seen[address] then
+            seen[address]=true
+            actors[#actors+1]=actor
+        end
+    end
+    local function collect(list)
+        if type(list)=="table" then list=rawget(list,"OutActors") or list end
+        list=unwrap(list)
+        if list==nil then return end
+        if list.ForEach then
+            list:ForEach(function(_,entry) append(entry) end)
+        elseif type(list)=="table" then
+            for index,entry in pairs(list) do
+                if type(index)=="number" then append(entry) end
+            end
+        end
+    end
+    if not pcall(collect,results) then
+        U.once("bad actor list","Could not read the actor list. Skipping this scan.")
+        return {}
+    end
+    return actors
+end
+
 -- A guest cannot see the host controller. Select the one replicated
 -- player pawn by its PlayerState, never a zombie, bot or preview actor.
 function U.partner(pawn)
@@ -107,7 +163,7 @@ function U.partner(pawn)
     if not U.valid(cls) then return end
     local results,found={}
     game:GetAllActorsOfClass(pawn,cls,results)
-    for _,p in ipairs(results.OutActors or results) do
+    for _,p in ipairs(U.actors(results)) do
         if U.valid(p) and not U.same(p,pawn) and p:IsAlive() and U.valid(p.PlayerState)
             and not U.same(p.PlayerState,pawn.PlayerState) then
             if found then return end

@@ -23,6 +23,9 @@ return {
     -- The host checks both characters before starting the timer. The guest
     -- waits for the local character and the two replicated player states.
     startupSeconds = 15, autoKit = true,
+    -- Resume only an already accepted pair on this connection, after a
+    -- replacement character has passed the same startup delay.
+    resumePair = true,
     -- Keep model arrays, animation and item labeling out of the default path.
     -- Set simpleWings to false for the experimental procedural models.
     visuals = true, simpleWings = true, animateWings = false, labelItems = false,
