@@ -1,115 +1,311 @@
--- SERAPH | VEIN 0.026 Hotfix 4 / UE4SS (VEIN Stable) 4.x
+-- SERAPH DUO 1.0.0 | private two-player listen server + solo VEIN
+-- The same scripts run on both PCs. No client has admin or damage powers.
 local cfg=require("seraph_config")
 local U=require("seraph_ue")
 local R=require("seraph_rules")
 local E=require("seraph_relics")
 local F=require("seraph_flight")
 local V=require("seraph_visuals")
-
-local ctx
-local function leave()
-    if not ctx then return end
-    local prev=ctx
-    ctx=nil
-    U.safe("restore shield",E.lower,prev)
-    U.safe("restore movement",F.release,prev)
-    U.safe("remove visuals",V.destroy,prev)
+local L=require("seraph_link")
+local me,other,offer
+local function context(pc,pawn,role,now)
+    local owner=role=="host" or role=="remote"
+    local level=owner and U.safe("read Agility",U.level,pawn) or 0
+    local c={pc=pc,pawn=pawn,move=pawn.CharacterMovement,role=role,
+        guest=role=="guest",remote=role=="remote",authority=owner,weapon={},ward={},
+        attempts=0,nextGrant=now+1.5,statsAt=now+2,equipAt=now,guardAt=now,
+        state=R.new(level,now),keyWasDown={},last={},nextScan=now,shieldUntil=0}
+    if owner then c.hostPC=c.remote and me.pc or pc end
+    if c.remote then c.feedback=function(msg) L.notify(c.pc,msg) end end
+    V.init(c)
+    return c
 end
 
-local function enter(pc,pawn,now)
-    local move=pawn.CharacterMovement
-    if not U.valid(move) then return end
-    local level=U.safe("initial Agility",U.level,pawn) or 0
-    ctx={
-        pawn=pawn, pc=pc, move=move, keyWasDown={}, state=R.new(level,now),
-        weapon={}, ward={}, attempts=0, nextGrant=now+1.5,
-        pollAt=now+0.35, statsAt=now+3, equipAt=now, guardAt=now
-    }
-    V.init(ctx)
-    U.log(("Character ready. Agility %d, range %d m."):format(level,ctx.state.capacity))
+local function drop(c)
+    if not c then return end
+    if c.authority then U.safe("lower shield",E.lower,c) end
+    if c.role~="observer" then U.safe("restore movement",F.release,c) end
+    U.safe("remove models",V.destroy,c)
 end
-
-local function play(now)
-    local s=ctx.state
-    local dt=math.min(0.25,math.max(0,now-s.lastTime))
-    s.lastTime=now
-    if now>=ctx.guardAt or (s.shieldEnd>0 and now>=s.shieldEnd) then
-        ctx.guardAt=now+0.15
-        if s.shieldEnd>0 then E.checkShield(ctx,now) end
+local function unlink()
+    if other and other.remote and U.valid(other.pc) and U.same(other.pc.Pawn,other.pawn) then
+        L.notify(other.pc,L.closed)
     end
-    if now>=ctx.statsAt then
-        ctx.statsAt=now+2
-        local level=U.safe("Agility",U.level,ctx.pawn)
-        if level and level~=s.level then
-            R.level(s,level)
-            U.say(ctx,"Agility "..level.."  |  Wing range "..s.capacity.." m")
+    drop(other)
+    other,offer=nil,nil
+    if me then
+        if me.guest and me.linked then
+            drop(me)
+            me.state.shieldEnd=0
+            V.init(me)
+        end
+        me.linked,me.invited,me.shieldUntil,me.peerState=false,nil,0,nil
+    end
+end
+local function leave()
+    unlink()
+    drop(me)
+    me=nil
+    L.drain()
+end
+local function render(c,now,dt)
+    if not cfg.visuals then return end
+    if now>=c.equipAt then
+        c.equipAt=now+0.12
+        c.held=U.safe("equipment",E.equipped,c)
+    end
+    U.safe("draw "..c.role,V.update,c,now,dt,c.held)
+end
+
+local function busy(c)
+    local p=c.pawn
+    return p:IsInVehicle() or p:IsRagdolling() or p:IsLayingDown()
+end
+local function keys(c,active)
+    local a={}
+    a.pair=U.pressed(c,cfg.pairKey,active)
+    a.wings=U.pressed(c,cfg.flyKey,active)
+    a.shield=U.pressed(c,cfg.shieldKey,active)
+    a.smite=U.pressed(c,cfg.smiteKey,active)
+    if U.pressed(c,cfg.statusKey,active) then
+        if U.down(c.pc,"LeftShift") or U.down(c.pc,"RightShift") then a.kit=true
+        else a.status=true end
+    end
+    return a
+end
+
+-- Private confirmations of takeoff and descent. Inputs never contain
+-- coordinates, stats, target IDs, damage values or a client-selected range.
+local function flightNotice(c)
+    local s=c.state
+    if s.phase=="flight" then
+        L.notify(c.pc,("Flying at %d m/s | %d m left"):format(math.floor(cfg.speed),math.floor(s.charge)))
+    elseif s.phase=="glide" then L.notify(c.pc,"Descending")
+    else L.notify(c.pc,"Landed") end
+end
+local function publish(c,now)
+    if not other or not other.remote then return end
+    if c.remote then
+        if c.sentPhase~=c.state.phase then
+            flightNotice(c)
+            c.sentPhase=c.state.phase
+        end
+    else
+        if (c.sentShield or 0)~=c.state.shieldEnd then
+            c.sentShield=c.state.shieldEnd
+            local left=math.max(0,math.ceil(c.sentShield-now))
+            L.notify(other.pc,left>0 and ("Partner shield | "..left.."s") or "Partner shield down")
+        end
+        if c.flash and c.flash>now and c.sentFlash~=c.flash then
+            c.sentFlash=c.flash
+            L.notify(other.pc,"Partner smite")
         end
     end
-    if now>=ctx.equipAt then
-        ctx.equipAt=now+0.12
-        ctx.held=U.safe("read equipment",E.equipped,ctx)
+end
+local function pollAuthority(c,now,dt,active,a)
+    local s=c.state
+    if now>=c.guardAt or (s.shieldEnd>0 and now>=s.shieldEnd) then
+        c.guardAt=now+0.15
+        if s.shieldEnd>0 then E.checkShield(c,now) end
     end
-    local pc,pawn=ctx.pc,ctx.pawn
-    local unavailable=pawn:IsInVehicle() or pawn:IsRagdolling() or pawn:IsLayingDown()
-    local active=not unavailable and not pc.bShowMouseCursor and not pc:IsMoveInputIgnored()
-    local toggle=U.pressed(ctx,cfg.flyKey,active)
-    if U.pressed(ctx,cfg.statusKey,active) then
-        if U.down(pc,"LeftShift") or U.down(pc,"RightShift") then E.retry(ctx,now)
-        else U.say(ctx,R.status(s,now)) end
+    if now>=c.statsAt then
+        c.statsAt=now+2
+        local level=U.safe("Agility",U.level,c.pawn)
+        if level and level~=s.level then
+            R.level(s,level)
+            U.say(c,"Agility "..level.."  |  Wing range "..s.capacity.." m")
+        end
     end
-    U.safe("starter kit",E.start,ctx,now)
-    if U.pressed(ctx,cfg.shieldKey,active) then U.safe("shield",E.shield,ctx,now) end
-    if U.pressed(ctx,cfg.smiteKey,active) then U.safe("smite",E.smite,ctx,now) end
-    if unavailable then
-        if s.phase~="ground" then F.release(ctx) end
-        if s.shieldEnd>0 then E.lower(ctx) end
+    if a.status then
+        U.say(c,R.status(s,now))
+        if c.remote and s.phase~="ground" then flightNotice(c) end
+    end
+    if a.kit then U.safe("kit retry",E.retry,c,now) end
+    U.safe("starter kit",E.start,c,now)
+    if busy(c) then
+        if s.phase~="ground" then F.release(c) end
+        if s.shieldEnd>0 then E.lower(c) end
     else
-        F.update(ctx,now,dt,active,toggle)
+        if active and a.shield then U.safe("shield",E.shield,c,now) end
+        if active and a.smite then U.safe("smite",E.smite,c,now) end
+        F.update(c,now,dt,active,active and a.wings)
     end
-    U.safe("visual update",V.update,ctx,now,dt,ctx.held)
+    publish(c,now)
+    render(c,now,dt)
+end
+
+local function samePlayer(c,pc,p)
+    return c and U.same(pc,c.pc) and U.same(p,c.pawn) and U.same(c.identity,pc.PlayerState)
+end
+local function linkGuest(pc,p,now)
+    other=context(pc,p,"remote",now)
+    other.identity=pc.PlayerState
+    other.sentPhase="ground"
+    offer=nil
+    if not L.notify(pc,L.linked) then
+        drop(other);other=nil
+        U.say(me,"Check the guest notification channel")
+        return
+    end
+    me.sentShield=0
+    U.say(me,"Seraph Duo linked. Both players have independent powers.")
+    U.log("Paired guest on listen host.")
+end
+local delay={wings=0.45,shield=0.7,smite=0.7,kit=3,status=1.0}
+local function host(now,dt,active,a,batch)
+    local remoteActions={}
+    local pc,p
+    if a.pair or other or offer or #batch>0 then pc,p=U.other(me) end
+    if other and not samePlayer(other,pc,p) then unlink() end
+    if offer and (now>offer.untilTime or not samePlayer(offer,pc,p)) then offer=nil end
+    if a.pair then
+        L.enable()
+        if not L.ready("request") then U.say(me,"Missing Server_Say hook. See UE4SS.log.")
+        elseif not pc then U.say(me,"Invite after one guest has fully entered the world.")
+        else
+            offer={pc=pc,pawn=p,identity=pc.PlayerState,untilTime=now+60}
+            if L.notify(pc,L.invite) then U.say(me,"Invite sent. Guest accepts with F7 within 60s.")
+            else offer=nil;U.say(me,"Could not deliver the invitation.") end
+        end
+    end
+    for _,e in ipairs(batch) do
+        if e.kind=="request" then
+            local op=e.value
+            if op=="join" and offer and L.matches(offer,e) then
+                if other then
+                    -- A guest may have missed our last acknowledgement.
+                    -- Resync without resetting cooldowns, range or gear.
+                    offer=nil
+                    L.notify(pc,L.linked)
+                    flightNotice(other)
+                    U.say(me,"Seraph Duo link refreshed.")
+                else
+                    linkGuest(pc,p,now)
+                end
+            elseif other and L.matches(other,e) and delay[op] and now>=(other.last[op] or 0) then
+                other.last[op]=now+delay[op]
+                remoteActions[op]=true
+            end
+        end
+    end
+    pollAuthority(me,now,dt,active,a)
+    if other then pollAuthority(other,now,dt,true,remoteActions) end
+end
+
+local function notice(msg,now)
+    if msg==L.invite then
+        me.invited=now+60
+        U.log("Received pairing invitation. F7 accepts.")
+    elseif msg==L.closed then unlink()
+    elseif msg==L.linked and (me.linked or (me.invited and now<=me.invited+3)) then
+        me.linked=true;me.invited=nil
+        U.log("Linked to listen host.")
+    elseif me.linked then
+        local speed=msg:match("^Flying at (%d+) m/s | %d+ m left$")
+        local ward=msg:match("^Holy Shield  |  Protected for (%d+)s$")
+        local partnerWard=msg:match("^Partner shield | (%d+)s$")
+        if speed then F.confirm(me,"flight",now,tonumber(speed))
+        elseif msg=="Descending" then F.confirm(me,"glide",now)
+        elseif msg=="Landed" then F.confirm(me,"ground",now)
+        elseif ward then me.state.shieldEnd=now+math.min(60,tonumber(ward))
+        elseif msg=="Holy Shield lowered" then me.state.shieldEnd=0
+        elseif msg:match("^Smite  |  %d+ struck$") then me.flash=now+0.35
+        elseif partnerWard then me.shieldUntil=now+math.min(60,tonumber(partnerWard))
+        elseif msg=="Partner shield down" then me.shieldUntil=0
+        elseif msg=="Partner smite" then me.partnerFlash=now+0.35 end
+    end
+end
+local function observe(now,dt)
+    if now>=me.nextScan then
+        me.nextScan=now+0.6
+        local p=U.partner(me.pawn)
+        if other and not U.same(p,other.pawn) then drop(other);other=nil end
+        if p and not other then
+            if me.peerState and not U.same(me.peerState,p.PlayerState) then unlink();return end
+            me.peerState=p.PlayerState
+            other=context(nil,p,"observer",now)
+        end
+    end
+    if other and U.valid(other.pawn) and U.valid(other.move) then
+        other.state.phase=other.move.MovementMode==5 and "flight" or "ground"
+        other.state.shieldEnd=me.shieldUntil
+        other.flash=me.partnerFlash
+        render(other,now,dt)
+    end
+end
+local function guest(now,dt,active,a,batch)
+    if U.game():GetNumPlayerStates(me.pawn)~=2 then
+        if me.linked or me.invited then unlink() end
+        return
+    end
+    for _,e in ipairs(batch) do
+        if e.kind=="notice" and L.matches(me,e) then notice(e.value,now) end
+    end
+    if a.pair and me.invited and now<=me.invited then
+        L.request(me,"join")
+        a.pair=false
+    elseif not me.linked then
+        if a.pair then U.say(me,"Have your host press F7 to invite you.") end
+        return
+    end
+    if not me.linked then return end
+    if a.pair then a.status=true end
+    for _,op in ipairs({"wings","shield","smite","status","kit"}) do
+        if a[op] and now>=(me.last[op] or 0) then
+            me.last[op]=now+delay[op]
+            L.request(me,op)
+        end
+    end
+    F.pilot(me,now,active)
+    render(me,now,dt)
+    U.safe("observe partner",observe,now,dt)
 end
 
 local idle=0
 local function tick()
-    if not ctx then
+    if not me then
         if idle>0 then idle=idle-1;return end
         idle=15
         local pc,pawn=U.player()
-        if not pc then return end
-        enter(pc,pawn,U.game():GetTimeSeconds(pc))
-        if not ctx then return end
+        if not pc or not U.valid(pawn.CharacterMovement) then return end
+        local authority=pawn:HasAuthority() and pc:HasAuthority()
+        if authority and U.game():GetNumPlayerControllers(pc)>2 then return end
+        me=context(pc,pawn,authority and "host" or "guest",U.game():GetTimeSeconds(pc))
+        L.enable()
+        U.log("Character ready: "..me.role..".")
     end
-    if not U.valid(ctx.pc) or not U.valid(ctx.pawn) or not U.valid(ctx.move)
-        or not U.same(ctx.pc.Pawn,ctx.pawn) or not ctx.pawn:IsAlive() then
-        leave()
-        return
+    if not U.valid(me.pc) or not U.valid(me.pawn) or not U.valid(me.move)
+      or not U.same(me.pc.Pawn,me.pawn) or not me.pawn:IsAlive()
+      or me.authority~=me.pawn:HasAuthority() then leave();return end
+    local game=U.game()
+    if game:IsGamePaused(me.pc) then return end
+    local now=game:GetTimeSeconds(me.pc)
+    if now<me.state.lastTime or (me.authority and game:GetNumPlayerControllers(me.pc)>2) then
+        leave();return
     end
-    if U.game():IsGamePaused(ctx.pc) then return end
-    local now=U.game():GetTimeSeconds(ctx.pc)
-    if now<ctx.state.lastTime then leave();return end
-    if now>=ctx.pollAt then
-        ctx.pollAt=now+0.35
-        if not U.isSolo(ctx.pc,ctx.pawn) then leave();return end
-    end
-    play(now)
+    local dt=math.min(0.25,now-me.state.lastTime)
+    me.state.lastTime=now
+    local active=not busy(me) and not me.pc.bShowMouseCursor and not me.pc:IsMoveInputIgnored()
+    local a=keys(me,active)
+    local batch=L.drain()
+    if me.authority then host(now,dt,active,a,batch)
+    else guest(now,dt,active,a,batch) end
 end
-
-local busy=false
+local running=false
 local function update()
-    if busy then return end
-    busy=true
-    local ok,err=pcall(tick)
+    if running then return end
+    running=true
+    local ok,why=pcall(tick)
     if not ok then
-        U.once("tick"..tostring(err),"Update interrupted. "..tostring(err))
-        leave()
-        idle=90
+        U.once("update "..tostring(why),"Resetting session: "..tostring(why))
+        U.safe("cleanup",leave)
+        idle=60
     end
-    busy=false
+    running=false
 end
-
-U.log("Loaded. Waiting for a solo VEIN character.")
+U.log("Duo 1.0.0 | Waiting for a character.")
 if type(LoopInGameThreadWithDelay)=="function" then
-    LoopInGameThreadWithDelay(33,update)
+    LoopInGameThreadWithDelay(25,update)
 else
-    U.log("This mod requires the VEIN Stable UE4SS 4.x build.")
+    U.log("Install VEINStable UE4SS 4.x.")
 end

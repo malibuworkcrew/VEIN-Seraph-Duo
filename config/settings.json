@@ -3,6 +3,8 @@
   "shieldKey": "H",
   "smiteKey": "Q",
   "statusKey": "F6",
+  "pairKey": "F7",
+  "chatShortcuts": true,
   "upKey": "SpaceBar",
   "downKey": "LeftControl",
   "forwardKey": "W",

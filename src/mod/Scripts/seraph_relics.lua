@@ -7,6 +7,22 @@ local relics={
     {key="ward", title="Holy Shield", path="/Game/Vein/Items/Junk/Church/BP_Rosary"}
 }
 
+-- The host's controller owns the admin component. Every action belongs to
+-- the target's authoritative controller, pawn and player state. Reject stale
+-- contexts during possession changes, respawns and reconnects. Guests only
+-- need the read-only equipment query to draw another player's weapon.
+local function recipient(ctx)
+    local host,pc,pawn=ctx.hostPC,ctx.pc,ctx.pawn
+    if not U.valid(host) or not host:IsLocalController() or not host:HasAuthority() then return end
+    if not U.valid(pc) or not U.valid(pawn) or not pawn:HasAuthority() then return end
+    if not U.same(pc.Pawn,pawn) or not pawn:IsAlive() then return end
+    local ps=pc.PlayerState
+    if not U.valid(ps) or not U.same(ps,pawn.PlayerState) then return end
+    if ctx.relicOwner and not U.same(ctx.relicOwner,ps) then return end
+    ctx.relicOwner=ps
+    return ps
+end
+
 local function customName(item)
     local name=item.CustomLabel
     if type(name)=="string" then return name end
@@ -18,6 +34,7 @@ end
 local function label(ctx,inv,cls,title)
     if not cfg.labelItems then return false end
     local inst=inv:GetItemOfClass(cls,true,false)
+    if U.valid(inst.Inventory) and not U.same(inst.Inventory,inv) then return false end
     local prior=customName(inst)
     if prior~="" then return prior==title end
     local cdo=cls:GetCDO()
@@ -39,7 +56,7 @@ local function label(ctx,inv,cls,title)
     return customName(inv:GetItemOfClass(cls,true,false))==title
 end
 
-local function provision(ctx,inv,r)
+local function provision(ctx,inv,ps,r,now)
     local info=ctx[r.key]
     if info.done then return true end
     local cls=U.bp(r.path)
@@ -51,37 +68,36 @@ local function provision(ctx,inv,r)
     if inv:ContainsItemOfClass(cls) then
         info.done=true
         local named=false
-        if info.requested then named=U.safe("label "..r.key,label,ctx,inv,cls,r.title) end
+        if info.requested and U.same(info.inventory,inv) then
+            named=U.safe("label "..r.key,label,ctx,inv,cls,r.title)
+        end
         U.log(r.title.." present"..(named and " and labeled" or " via "..r.path:match("[^/]+$")))
         return true
     end
-    -- An accepted call can be delivered after an inventory refresh. Do not
-    -- send a second give command unless the player explicitly requests it.
+    -- An equipped weapon may be temporarily absent from the inventory.
+    if r.key=="weapon" and E.equipped(ctx) then info.done=true;return true end
+    -- Send just once even if the bridge throws after dispatch. A subsequent
+    -- pass checks the live target inventory before attempting any label.
     if info.requested then return false end
-    if not ctx.useConsole then
-        local admin=ctx.pc:GetAdminComponent()
-        if not U.valid(ctx.pc.PlayerState) or not U.valid(admin) then
-            if ctx.attempts<3 then return false end
-        else
-            local ok,why=pcall(function() admin:Server_GiveItem(ctx.pc.PlayerState,cls,1) end)
-            if ok then info.requested=true;return false end
-            U.once("give",tostring(why))
-        end
-    end
-    info.requested,info.byConsole=true,true
-    U.system():ExecuteConsoleCommand(ctx.pawn,"GiveItem "..r.path:match("[^/]+$").." 1",ctx.pc)
+    local admin=ctx.hostPC:GetAdminComponent()
+    if not U.valid(admin) then return false end
+    info.requested,info.inventory=true,inv
+    ctx.grantRetryAt=now+12
+    admin:Server_GiveItem(ps,cls,1)
     return false
 end
 
 function E.start(ctx,now)
     if ctx.grantsComplete or now<ctx.nextGrant then return end
+    local ps=recipient(ctx)
+    if not ps then return end
     local inv=ctx.pawn:GetInventory()
     if not U.valid(inv) then return end
     ctx.attempts=ctx.attempts+1
     ctx.nextGrant=now+1.6
     local all=true
     for _,r in ipairs(relics) do
-        if not U.safe("grant "..r.key,provision,ctx,inv,r) then all=false end
+        if not U.safe("grant "..r.key,provision,ctx,inv,ps,r,now) then all=false end
     end
     if all then
         ctx.grantsComplete=true
@@ -93,12 +109,15 @@ function E.start(ctx,now)
 end
 
 function E.retry(ctx,now)
+    if not recipient(ctx) then return end
     if ctx.attempts>0 and not ctx.grantsComplete then
         U.say(ctx,"Seraph  |  Still checking your inventory")
         return
     end
-    local function pending(info) return info.requested and not info.done and not info.byConsole end
-    ctx.useConsole=pending(ctx.weapon) or pending(ctx.ward)
+    if now<(ctx.grantRetryAt or 0) then
+        U.say(ctx,"Seraph  |  Wait "..math.ceil(ctx.grantRetryAt-now).."s before requesting gear again")
+        return
+    end
     ctx.attempts,ctx.nextGrant,ctx.grantsComplete=0,now,false
     ctx.weapon,ctx.ward={},{}
     U.say(ctx,"Seraph  |  Checking for missing relics")
@@ -129,6 +148,7 @@ function E.lower(ctx)
 end
 
 function E.shield(ctx,now)
+    if not recipient(ctx) then return end
     local s=ctx.state
     if s.shieldEnd>now then return end
     if s.shieldEnd>0 then E.lower(ctx) end
@@ -153,9 +173,9 @@ function E.shield(ctx,now)
 end
 
 function E.checkShield(ctx,now)
-    if ctx.state.shieldEnd>0 and (now>=ctx.state.shieldEnd or not E.hasWard(ctx)) then
+    if ctx.state.shieldEnd>0 and (now>=ctx.state.shieldEnd or not recipient(ctx) or not E.hasWard(ctx)) then
         E.lower(ctx)
-        U.say(ctx,"Holy Shield lowered")
+        if U.valid(ctx.pc) then U.say(ctx,"Holy Shield lowered") end
     end
 end
 
@@ -181,6 +201,7 @@ local function hit(ctx,target)
 end
 
 function E.smite(ctx,now)
+    if not recipient(ctx) then return end
     local s=ctx.state
     if now<s.smiteReady then
         U.say(ctx,"Smite  |  "..math.ceil(s.smiteReady-now).."s to recharge")

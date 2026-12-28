@@ -1,7 +1,11 @@
 -- SERAPH  |  Edit while VEIN is closed. Restart to apply changes.
 return {
     -- Unreal key names. The action keys are polled only during gameplay.
-    flyKey = "G", shieldKey = "H", smiteKey = "Q", statusKey = "F6",
+    flyKey = "G", shieldKey = "H", smiteKey = "Q", statusKey = "F6", pairKey = "F7",
+    -- A host must first invite one guest with F7, then the guest accepts.
+    -- When enabled, accepting and guest ability hotkeys use local chat.
+    -- Turn off to type "Seraph join", "Seraph wings" etc. yourself.
+    chatShortcuts = true,
     upKey = "SpaceBar", downKey = "LeftControl",
     forwardKey = "W", backKey = "S", leftKey = "A", rightKey = "D",
 

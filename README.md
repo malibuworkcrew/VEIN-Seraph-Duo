@@ -1,12 +1,12 @@
 # Seraph Duo
 
-**VEIN** · v0.9.0-alpha.1 · 0.026 Hotfix 4 • Steam 27633231
+**VEIN** · v1.0.0-alpha.1 · 0.026 Hotfix 4 • Steam 27633231
 
-[**Download this release**](../../releases/tag/v0.9.0-alpha.1) · [Latest downloads](../../releases) · [Change history](CHANGELOG.md) · [Report an issue](../../issues/new/choose)
+[**Download this release**](../../releases/tag/v1.0.0-alpha.1) · [Latest downloads](../../releases) · [Change history](CHANGELOG.md) · [Report an issue](../../issues/new/choose)
 
-**Experimental prerelease**
+**Archived build with a reported host crash. Choose the newest prerelease for testing.**
 
-Fly with agility-based range, shield yourself and smite zombies.
+Fly with agility-based range, shield yourself and smite zombies. Pair with a private guest.
 
 ![Mod art or model preview](src/mod/Model-Preview.png)
 
@@ -23,16 +23,16 @@ Open the included guides locally after extracting the ZIP. [Controls](assets/Con
 - **Target build** — 0.026 Hotfix 4 • Steam 27633231
 - **Requirements** — Install [VEINStable UE4SS 4.x](https://www.nexusmods.com/vein/mods/236?tab=files) separately and check the loader log. Setup uses [Python 3.10 or newer](https://www.python.org/downloads/). No Python packages are needed.
 - **Saves** — Start with a disposable world. Items granted in play can remain after removal. Make a separate manual save before changing mods.
-- **Multiplayer** — Solo preview.
+- **Multiplayer** — Private host and one guest only. Match settings. Once ready the host presses F7, then the guest within 60 seconds. Guest actions can send visible local chat.
 - **Conflicts** — Avoid multiple loader builds, duplicate Seraph scripts, hotkey and relic model conflicts. Automatic checks cannot detect every gameplay conflict.
 
 ## Windows
 
-1. Close the game. Under Releases → Assets download **Seraph-Duo-v0.9.0-alpha.1.zip** and choose Extract All. Keep the entire extracted folder together outside the game.
+1. Close the game. Under Releases → Assets download **Seraph-Duo-v1.0.0-alpha.1.zip** and choose Extract All. Keep the entire extracted folder together outside the game.
 2. Double-click `Install.cmd`. If Python is missing, the launcher can offer a per-user installation through Windows Package Manager.
 3. Check that setup reports success. If asked to choose an installation, select the game folder containing `Vein.exe`. Drag that folder onto the installer to specify it directly.
 
-To check the download in PowerShell use `Get-FileHash ".\Seraph-Duo-v0.9.0-alpha.1.zip" -Algorithm SHA256`. Compare the full digest with the accompanying .sha256 file.
+To check the download in PowerShell use `Get-FileHash ".\Seraph-Duo-v1.0.0-alpha.1.zip" -Algorithm SHA256`. Compare the full digest with the accompanying .sha256 file.
 
 ### Linux and macOS
 
@@ -48,6 +48,8 @@ Edit `config/settings.json` before the first installation. On subsequent runs th
 | `shieldKey` | `"H"` | A–Z, F1–F12, SpaceBar, LeftControl, LeftShift | Shield key. |
 | `smiteKey` | `"Q"` | A–Z, F1–F12, SpaceBar, LeftControl, LeftShift | Smite key. |
 | `statusKey` | `"F6"` | A–Z, F1–F12, SpaceBar, LeftControl, LeftShift | Status key. |
+| `pairKey` | `"F7"` | A–Z, F1–F12, SpaceBar, LeftControl, LeftShift | Pair key. |
+| `chatShortcuts` | `true` | true, false | Chat shortcuts. |
 | `upKey` | `"SpaceBar"` | A–Z, F1–F12, SpaceBar, LeftControl, LeftShift | Up key. |
 | `downKey` | `"LeftControl"` | A–Z, F1–F12, SpaceBar, LeftControl, LeftShift | Down key. |
 | `forwardKey` | `"W"` | A–Z, F1–F12, SpaceBar, LeftControl, LeftShift | Forward key. |
@@ -99,4 +101,4 @@ Offline checks include source and configuration validation, ZIP verification, an
 
 Created with AI assistance. Original code is MIT licensed. The code license excludes artwork, audio, game content, trademarks and third-party tools. Included original media is supplied for use with this mod. Assets referenced by game ID come from the player’s installation. Thanks to the UE4SS contributors. [Game community](https://steamcommunity.com/app/1857950/discussions/) · [License](LICENSE)
 
-From a source checkout run `python -B -m unittest discover -s tests` and `python scripts/pack.py v0.9.0-alpha.1`. The ZIP and checksum appear in `dist`. Install from the player ZIP for generated content. See [maintenance notes](MAINTAINING.md).
+From a source checkout run `python -B -m unittest discover -s tests` and `python scripts/pack.py v1.0.0-alpha.1`. The ZIP and checksum appear in `dist`. Install from the player ZIP for generated content. See [maintenance notes](MAINTAINING.md).

@@ -2,6 +2,10 @@
 
 Versions follow the recovered gameplay builds. Prerelease suffixes identify the new packaging. Original game version fields keep the numeric core for loader compatibility.
 
+## v1.0.0-alpha.1
+
+Pair a host and guest for flight and relic abilities. This build has a reported host crash. Use the newest build instead.
+
 ## v0.9.0-alpha.1
 
 Fly solo, use the Holy Shield and wield a Morning Star.

@@ -42,6 +42,10 @@ function U.game() return assert(U.asset("/Script/Engine.Default__GameplayStatics
 function U.system() return assert(U.asset("/Script/Engine.Default__KismetSystemLibrary")) end
 function U.say(ctx,msg)
     U.log(msg)
+    if ctx.remote and ctx.feedback then
+        ctx.feedback(msg)
+        return
+    end
     if cfg.showNotifications then
         U.safe("notification",function()
             ctx.pc:Client_SendNotification(FText(msg),0,2.6)
@@ -52,11 +56,45 @@ function U.pos(actor)
     local p=actor:K2_GetActorLocation()
     return {X=p.X,Y=p.Y,Z=p.Z}
 end
-function U.isSolo(pc,pawn)
-    if not pc:IsLocalController() or not pawn:HasAuthority() then return false end
-    if U.system():IsStandalone(pawn) then return true end
-    -- Local hosts can run a solo game as a listen server.
-    return U.game():GetNumPlayerControllers(pawn)==1
+function U.ready(pawn)
+    return U.valid(pawn) and pawn:IsA("/Script/Vein.VeinPlayerCharacter")
+        and pawn:IsAlive() and pawn:IsCharacterLoaded() and not pawn:IsLoadingWorldPartition()
+end
+
+-- The listen host owns both controllers. Their indices can change on travel.
+-- Resolve the other player afresh, then compare identity before dispatch.
+function U.other(host)
+    local pc=host.pc
+    if not host.pawn:HasAuthority() or not pc:IsLocalController() then return end
+    local game=U.game()
+    if game:GetNumPlayerControllers(pc)~=2 then return end
+    local a,b=game:GetPlayerController(pc,0),game:GetPlayerController(pc,1)
+    local remote
+    if U.same(a,pc) then remote=b elseif U.same(b,pc) then remote=a end
+    if not U.valid(remote) or remote:IsLocalController() then return end
+    local p=remote.Pawn
+    if not U.ready(p) or not p:HasAuthority() or U.same(p,host.pawn) then return end
+    if not U.same(remote.PlayerState,p.PlayerState) or U.same(pc.PlayerState,remote.PlayerState) then return end
+    return remote,p
+end
+
+-- A guest cannot see the host controller. Select the one replicated
+-- player pawn by its PlayerState, never a zombie, bot or preview actor.
+function U.partner(pawn)
+    local game=U.game()
+    if game:GetNumPlayerStates(pawn)~=2 then return end
+    local cls=U.asset("/Script/Vein.VeinPlayerCharacter")
+    if not U.valid(cls) then return end
+    local results,found={}
+    game:GetAllActorsOfClass(pawn,cls,results)
+    for _,p in ipairs(results.OutActors or results) do
+        if U.valid(p) and not U.same(p,pawn) and p:IsAlive() and U.valid(p.PlayerState)
+            and not U.same(p.PlayerState,pawn.PlayerState) then
+            if found then return end
+            found=p
+        end
+    end
+    return found
 end
 
 local helperOK,helpers=pcall(require,"UEHelpers")
@@ -65,12 +103,20 @@ function U.player()
     if helperOK then
         pc=U.safe("local controller",function() return helpers:GetPlayerController() end)
     end
-    if not U.valid(pc) then pc=FindFirstOf("VeinPlayerController") end
-    if not U.valid(pc) then return end
+    if not U.valid(pc) or not pc:IsLocalController() then
+        pc=FindFirstOf("VeinPlayerController")
+        if U.valid(pc) and not pc:IsLocalController() then
+            local game=U.game()
+            local world=pc
+            for i=0,math.min(1,game:GetNumPlayerControllers(world)-1) do
+                local candidate=game:GetPlayerController(world,i)
+                if U.valid(candidate) and candidate:IsLocalController() then pc=candidate;break end
+            end
+        end
+    end
+    if not U.valid(pc) or not pc:IsLocalController() then return end
     local pawn=pc.Pawn
-    if not U.valid(pawn) or not pawn:IsA("/Script/Vein.VeinPlayerCharacter") then return end
-    if not U.isSolo(pc,pawn) or not pawn:IsCharacterLoaded() or not pawn:IsAlive() then return end
-    if pawn:IsLoadingWorldPartition() then return end
+    if not U.ready(pawn) then return end
     return pc,pawn
 end
 
@@ -86,7 +132,7 @@ local keys={}
 local failedKeys={}
 local pending={}
 local function bindAction(name)
-    if name~=cfg.flyKey and name~=cfg.shieldKey and name~=cfg.smiteKey and name~=cfg.statusKey then return end
+    if name~=cfg.flyKey and name~=cfg.shieldKey and name~=cfg.smiteKey and name~=cfg.statusKey and name~=cfg.pairKey then return end
     if Key and Key[name] and type(RegisterKeyBind)=="function" then
         RegisterKeyBind(Key[name],function() pending[name]=true end)
         U.log("Using a key binding for "..name)
