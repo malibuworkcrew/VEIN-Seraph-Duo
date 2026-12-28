@@ -1,7 +1,7 @@
 {
   "id": "vein",
-  "version": "1.0.2-beta.1",
-  "payloadVersion": "1.0.2",
+  "version": "1.0.3-beta.1",
+  "payloadVersion": "1.0.3",
   "mods": "Vein/Binaries/Win64/ue4ss/Mods",
   "platform": "windows",
   "settings": {
@@ -244,6 +244,53 @@
       true,
       null,
       "Chat shortcuts."
+    ],
+    "chargeKey": [
+      "F8",
+      [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H",
+        "I",
+        "J",
+        "K",
+        "L",
+        "M",
+        "N",
+        "O",
+        "P",
+        "Q",
+        "R",
+        "S",
+        "T",
+        "U",
+        "V",
+        "W",
+        "X",
+        "Y",
+        "Z",
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "F6",
+        "F7",
+        "F8",
+        "F9",
+        "F10",
+        "F11",
+        "F12",
+        "SpaceBar",
+        "LeftControl",
+        "LeftShift"
+      ],
+      "Charge key."
     ],
     "upKey": [
       "SpaceBar",
@@ -528,10 +575,10 @@
       "Right key."
     ],
     "baseRange": [
-      75,
+      112.5,
       [
-        1,
-        375
+        0.1,
+        562.5
       ],
       "Base range in meters."
     ],
@@ -560,7 +607,7 @@
       "Vertical speed."
     ],
     "rechargeSeconds": [
-      16,
+      8,
       [
         1,
         100
@@ -568,7 +615,7 @@
       "Recharge seconds in seconds."
     ],
     "shieldDuration": [
-      6,
+      9,
       [
         1,
         100
@@ -576,10 +623,10 @@
       "Shield duration in seconds."
     ],
     "shieldCooldown": [
-      25,
+      12.5,
       [
-        1,
-        125
+        0.1,
+        100
       ],
       "Shield cooldown in seconds."
     ],
@@ -606,6 +653,70 @@
         100
       ],
       "Smite cooldown in seconds."
+    ],
+    "phaserShots": [
+      12,
+      [
+        1,
+        100
+      ],
+      "Phaser shots."
+    ],
+    "phaserDamage": [
+      180,
+      [
+        1,
+        900
+      ],
+      "Phaser damage."
+    ],
+    "phaserRange": [
+      35,
+      [
+        1,
+        175
+      ],
+      "Phaser range in meters."
+    ],
+    "phaserCooldown": [
+      0.75,
+      [
+        0.1,
+        100
+      ],
+      "Phaser cooldown in seconds."
+    ],
+    "switchRange": [
+      2.5,
+      [
+        0.1,
+        100
+      ],
+      "Switch range in meters."
+    ],
+    "bladeDamage": [
+      220,
+      [
+        1,
+        1100
+      ],
+      "Blade damage."
+    ],
+    "bladeRange": [
+      3,
+      [
+        1,
+        100
+      ],
+      "Blade range in meters."
+    ],
+    "bladeCooldown": [
+      2,
+      [
+        1,
+        100
+      ],
+      "Blade cooldown in seconds."
     ],
     "showNotifications": [
       true,
@@ -727,15 +838,15 @@
     "zombies"
   ],
   "build": "0.026 Hotfix 4 • Steam 27633231",
-  "description": "VEIN | Seraph Duo | Fly with agility-based range, shield yourself and smite zombies. Pair with a private guest.",
-  "features": "Fly with agility-based range, shield yourself and smite zombies. Pair with a private guest.",
+  "description": "VEIN | Seraph Duo | Fly with agility-based range, shield yourself and smite zombies. Pair with a private guest. Recharge a Taser phaser at switches and sweep with a crescent blade.",
+  "features": "Fly with agility-based range, shield yourself and smite zombies. Pair with a private guest. Recharge a Taser phaser at switches and sweep with a crescent blade.",
   "dependency": "Install [VEINStable UE4SS 4.x](https://www.nexusmods.com/vein/mods/236?tab=files) separately and check the loader log.",
-  "first": "G toggles flight. H activates Holy Shield. Q uses a held relic. F6 checks status. See Controls.txt for movement, equipment and diagnostics.",
+  "first": "G toggles flight. H activates Holy Shield. Q uses a held relic. F6 checks status. F8 near a switch charges a held phaser. Leave the Taser unloaded. See Controls.txt for movement, equipment and diagnostics.",
   "conflict": "Avoid multiple loader builds, duplicate Seraph scripts, hotkey and relic model conflicts.",
   "coop": "Private host and one guest only. Match settings. Once ready the host presses F7, then the guest within 60 seconds. Guest actions can send visible local chat.",
   "saves": "Start with a disposable world. Items granted in play can remain after removal.",
   "limits": "The 1.0.0 host crash was reported. Later mitigations need live validation. Detailed procedural meshes are experimental.",
   "plan": "Verify host stability across travel and respawn. Check guest controls and visuals.",
-  "change": "Improve pairing recovery and restoration of the relic visuals.",
+  "change": "Add the Taser phaser, switch charging, a Machete sweep and longer flights.",
   "unique": "baseRange"
 }

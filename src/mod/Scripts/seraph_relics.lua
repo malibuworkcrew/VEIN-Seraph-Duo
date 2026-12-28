@@ -3,9 +3,14 @@ local R=require("seraph_rules")
 local cfg=require("seraph_config")
 local E={}
 local relics={
-    {key="weapon", title="Avenging Crucifix", path="/Game/Vein/Items/Weapons/Melee/Crafted/BP_Melee_MorningStar"},
-    {key="ward", title="Holy Shield", path="/Game/Vein/Items/Junk/Church/BP_Rosary"}
+    {key="weapon", kind="cross", title="Avenging Crucifix", path="/Game/Vein/Items/Weapons/Melee/Crafted/BP_Melee_MorningStar"},
+    {key="ward", title="Holy Shield", path="/Game/Vein/Items/Junk/Church/BP_Rosary"},
+    {key="phaser", kind="phaser", title="Personal Phaser", path="/Game/Vein/Items/Weapons/Ranged/BP_Firearm_Taser"},
+    {key="batleth", kind="batleth", title="Bat'leth", path="/Game/Vein/Items/Weapons/Melee/MeleeTools/BP_Melee_Machete"}
 }
+for _,r in ipairs(relics) do
+    if r.kind then r.classPath=r.path.."."..r.path:match("[^/]+$").."_C" end
+end
 
 -- The host's controller owns the admin component. Every action belongs to
 -- the target's authoritative controller, pawn and player state. Reject stale
@@ -21,6 +26,10 @@ local function recipient(ctx)
     if ctx.relicOwner and not U.same(ctx.relicOwner,ps) then return end
     ctx.relicOwner=ps
     return ps
+end
+
+function E.authorized(ctx)
+    return recipient(ctx)~=nil
 end
 
 local function customName(item)
@@ -55,7 +64,7 @@ local function label(ctx,inv,cls,r)
 end
 
 -- Equipment is polled for visuals, too. Trace only explicit kit probes.
-function E.equipped(ctx,kitProbe)
+local function heldItem(ctx,kitProbe,kind)
     local held
     if kitProbe then
         held=U.trace(ctx,"GetEquippedItem",function() return ctx.pawn:GetEquippedItem() end)
@@ -66,10 +75,24 @@ function E.equipped(ctx,kitProbe)
         obj=U.trace(ctx,"GetItem",function() return held:GetItem() end)
     else obj=held:GetItem() end
     if not U.valid(obj) then return end
-    local path="/Game/Vein/Items/Weapons/Melee/Crafted/BP_Melee_MorningStar.BP_Melee_MorningStar_C"
-    if kitProbe then
-        if U.trace(ctx,"IsA MorningStar",function() return obj:IsA(path) end) then return held end
-    elseif obj:IsA(path) then return held end
+    for _,r in ipairs(relics) do
+        if r.kind and (not kind or r.kind==kind) then
+            local matches
+            if kitProbe then
+                matches=U.trace(ctx,"IsA "..r.kind,function() return obj:IsA(r.classPath) end)
+            else matches=obj:IsA(r.classPath) end
+            if matches then return held,r.kind end
+        end
+    end
+end
+
+function E.held(ctx)
+    return heldItem(ctx,false)
+end
+
+function E.equipped(ctx,kitProbe)
+    local cross=heldItem(ctx,kitProbe,"cross")
+    return cross
 end
 
 local function provision(ctx,r,info,now,ps)
@@ -97,7 +120,7 @@ local function provision(ctx,r,info,now,ps)
     end
     -- An unknown presence result cannot justify an inventory write.
     if present~=false then return end
-    if r.key=="weapon" and E.equipped(ctx,true) then
+    if r.kind and heldItem(ctx,true,r.kind) then
         info.done=true
         U.log(r.title.." already equipped")
         return
@@ -123,6 +146,7 @@ function E.start(ctx,now)
     if blockedUntil then ctx.nextGrant=blockedUntil;return end
     local index=ctx.kitIndex or 1
     local r=relics[index]
+    ctx[r.key]=ctx[r.key] or {}
     local info=ctx[r.key]
     ctx.nextGrant=now+1
     local ps=U.trace(ctx,"Check recipient "..r.key,function() return recipient(ctx) end)
@@ -137,8 +161,8 @@ function E.start(ctx,now)
     ctx.kitIndex=index+1
     if index<#relics then return end
     ctx.grantsComplete,ctx.manualKit=true,false
-    local msg=(ctx.weapon.done and ctx.ward.done)
-        and "Seraph  |  G Flight   H Shield   Q Smite   F6 Status"
+    local msg=(ctx.weapon.done and ctx.ward.done and ctx.phaser.done and ctx.batleth.done)
+        and "Seraph  |  G Flight   H Shield   Q Weapon   F6 Status"
         or "Seraph  |  Kit incomplete. Check inventory space, then Shift + F6."
     U.trace(ctx,"Kit notification",function() U.say(ctx,msg) end)
 end
@@ -157,7 +181,7 @@ function E.retry(ctx,now)
     -- initial character readiness delay or the shared native request gate.
     ctx.manualKit,ctx.kitIndex=true,1
     ctx.attempts,ctx.nextGrant,ctx.grantsComplete=0,math.max(ctx.nextGrant,now),false
-    ctx.weapon,ctx.ward={},{}
+    ctx.weapon,ctx.ward,ctx.phaser,ctx.batleth={},{},nil,nil
     U.say(ctx,"Seraph  |  Checking for missing relics")
 end
 
@@ -182,7 +206,10 @@ function E.shield(ctx,now)
     if s.shieldEnd>now then return end
     if s.shieldEnd>0 then E.lower(ctx) end
     if now<s.shieldReady then
-        U.say(ctx,"Holy Shield  |  "..math.ceil(s.shieldReady-now).."s to recharge")
+        local remaining=s.shieldReady-now
+        local wait=remaining<1 and string.format("%.1fs",math.ceil(remaining*10)/10)
+            or math.ceil(remaining).."s"
+        U.say(ctx,"Holy Shield  |  "..wait.." to recharge")
         return
     end
     if not E.hasWard(ctx) then U.say(ctx,"Carry the Holy Shield (Rosary) to raise it.");return end
@@ -208,25 +235,33 @@ function E.checkShield(ctx,now)
     end
 end
 
-local function hit(ctx,target)
+local function hit(ctx,target,damage,range,origin)
     if not U.valid(target) or not target:IsAlive() then return false end
-    if R.distance(ctx.origin,U.pos(target))>cfg.smiteRadius then return false end
+    if R.distance(origin,U.pos(target))>range then return false end
     if not ctx.pc:LineOfSightTo(target,{X=0,Y=0,Z=0},false) then return false end
     local hp=target:GetHealthComponent()
     if not U.valid(hp) or hp:IsInvincible() then return false end
     local before=hp:GetHealth()
     local damageClass=U.asset("/Script/Engine.DamageType")
     if U.valid(damageClass) then
-        U.safe("apply damage",U.trace,ctx,"smite ApplyDamage",function()
-            U.game():ApplyDamage(target,cfg.smiteDamage,ctx.pc,ctx.pawn,damageClass)
+        U.safe("apply damage",U.trace,ctx,"weapon ApplyDamage",function()
+            U.game():ApplyDamage(target,damage,ctx.pc,ctx.pawn,damageClass)
         end)
     end
     -- Some VEIN damage handlers ignore a generic damage event. Never
     -- subtract twice or award another hit to a zombie killed by the event.
     if U.valid(target) and target:IsAlive() and U.valid(hp) and hp:GetHealth()==before then
-        U.trace(ctx,"smite ModifyHealth",function() hp:ModifyHealth(-cfg.smiteDamage) end)
+        U.trace(ctx,"weapon ModifyHealth",function() hp:ModifyHealth(-damage) end)
     end
     return true
+end
+
+local zombiePath="/Script/Vein.VeinZombieCharacter"
+function E.hit(ctx,target,damage,range)
+    if not E.authorized(ctx) or not U.valid(target) or not target:IsA(zombiePath) then return false end
+    if type(damage)~="number" or not (damage>0 and damage<math.huge) then return false end
+    if type(range)~="number" or not (range>0 and range<math.huge) then return false end
+    return hit(ctx,target,damage,range,U.pos(ctx.pawn))
 end
 
 function E.smite(ctx,now)
@@ -237,13 +272,13 @@ function E.smite(ctx,now)
         return
     end
     if not E.equipped(ctx) then U.say(ctx,"Equip the Avenging Crucifix (Morning Star) first.");return end
-    local zombie=assert(U.asset("/Script/Vein.VeinZombieCharacter"),"zombie class unavailable")
+    local zombie=assert(U.asset(zombiePath),"zombie class unavailable")
     local targets={}
     U.trace(ctx,"smite GetAllActorsOfClass",function() U.game():GetAllActorsOfClass(ctx.pawn,zombie,targets) end)
-    ctx.origin=U.pos(ctx.pawn)
+    local origin=U.pos(ctx.pawn)
     local count=0
     for _,target in ipairs(U.actors(targets)) do
-        if U.safe("smite target",hit,ctx,target) then count=count+1 end
+        if U.safe("smite target",hit,ctx,target,cfg.smiteDamage,cfg.smiteRadius,origin) then count=count+1 end
     end
     if count>0 then
         s.smiteReady=now+cfg.smiteCooldown

@@ -1,9 +1,10 @@
--- SERAPH DUO 1.0.2 | private two-player listen server + solo VEIN
+-- SERAPH DUO 1.0.3 | private two-player listen server + solo VEIN
 -- The same scripts run on both PCs. No client has admin or damage powers.
 local cfg=require("seraph_config")
 local U=require("seraph_ue")
 local R=require("seraph_rules")
 local E=require("seraph_relics")
+local A=require("seraph_arsenal")
 local F=require("seraph_flight")
 local V=require("seraph_visuals")
 local L=require("seraph_link")
@@ -108,6 +109,7 @@ local function unlink(keep,reason)
         if keep and U.valid(other.pawn) and other.pawn:IsAlive() then
             local s=other.state
             bond.survivor={address=other.pawn:GetAddress(),charge=s.charge,
+                shots=s.shots,phaserReady=s.phaserReady,bladeReady=s.bladeReady,switchReady=s.switchReady,
                 shield=s.shieldReady,smite=s.smiteReady,kit=other.grantsComplete}
         end
         if U.same(other.pc.PlayerState,other.identity) and U.valid(other.pawn) and other.pawn:IsAlive() then
@@ -139,11 +141,11 @@ local function render(c,now,dt)
     if now>=c.equipAt then
         c.equipAt=now+0.25
         if not c.equipmentChecked then
-            c.held=U.safe("equipment",U.trace,c,"first equipped item",E.equipped,c)
+            c.held,c.heldKind=U.safe("equipment",U.trace,c,"first equipped item",E.held,c)
             c.equipmentChecked=true
-        else c.held=U.safe("equipment",E.equipped,c) end
+        else c.held,c.heldKind=U.safe("equipment",E.held,c) end
     end
-    U.safe("draw "..c.role,V.update,c,now,dt,c.held)
+    U.safe("draw "..c.role,V.update,c,now,dt,c.held,c.heldKind)
 end
 
 local function busy(c)
@@ -155,7 +157,8 @@ local function keys(c,active)
     a.pair=U.pressed(c,cfg.pairKey,active)
     a.wings=U.pressed(c,cfg.flyKey,active)
     a.shield=U.pressed(c,cfg.shieldKey,active)
-    a.smite=U.pressed(c,cfg.smiteKey,active)
+    a.attack=U.pressed(c,cfg.smiteKey,active)
+    a.charge=U.pressed(c,cfg.chargeKey,active)
     if U.pressed(c,cfg.statusKey,active) then
         if U.down(c.pc,"LeftShift") or U.down(c.pc,"RightShift") then a.kit=true
         else a.status=true end
@@ -189,6 +192,14 @@ local function publish(c,now)
             c.sentFlash=c.flash
             L.notify(other.pc,"Partner smite")
         end
+        if c.phaserFlash and c.phaserFlash>now and c.sentPhaser~=c.phaserFlash then
+            c.sentPhaser=c.phaserFlash
+            L.notify(other.pc,"Partner phaser")
+        end
+        if c.bladeFlash and c.bladeFlash>now and c.sentBlade~=c.bladeFlash then
+            c.sentBlade=c.bladeFlash
+            L.notify(other.pc,"Partner sweep")
+        end
     end
 end
 local function pollAuthority(c,now,dt,active,a)
@@ -220,7 +231,9 @@ local function pollAuthority(c,now,dt,active,a)
         if s.shieldEnd>0 then E.lower(c) end
     else
         if active and a.shield then U.safe("shield",U.trace,c,"shield",E.shield,c,now) end
-        if active and a.smite then U.safe("smite",U.trace,c,"smite",E.smite,c,now) end
+        if active and a.charge then U.safe("recharge",U.trace,c,"switch recharge",A.charge,c,now)
+        elseif active and a.attack then U.safe("attack",U.trace,c,"weapon action",A.attack,c,now)
+        elseif active and a.smite then U.safe("smite",U.trace,c,"smite",E.smite,c,now) end
         F.update(c,now,dt,active,active and a.wings)
     end
     publish(c,now)
@@ -239,6 +252,8 @@ local function linkGuest(pc,p,now,restore)
     if prior and prior.address==p:GetAddress() then
         other.state.charge=math.min(other.state.capacity,prior.charge)
         other.state.shieldReady,other.state.smiteReady=prior.shield,prior.smite
+        other.state.shots,other.state.phaserReady=prior.shots,prior.phaserReady
+        other.state.bladeReady,other.state.switchReady=prior.bladeReady,prior.switchReady
         other.grantsComplete=prior.kit
     end
     if not L.notify(pc,restore and L.restored or L.linked) then
@@ -252,7 +267,7 @@ local function linkGuest(pc,p,now,restore)
     U.say(me,restore and "Seraph Duo | Pair restored" or "Seraph Duo linked. Both players have independent powers.")
     U.log(restore and "Restored guest on listen host." or "Paired guest on listen host.")
 end
-local delay={wings=0.45,shield=0.7,smite=0.7,kit=3,status=1.0}
+local delay={wings=0.45,shield=0.7,smite=0.7,attack=0.45,charge=1,kit=3,status=1.0}
 local function host(now,dt,active,a,batch,pc,p)
     local remoteActions={}
     if bond and not other and not canResume() then
@@ -346,9 +361,13 @@ local function notice(msg,now)
         elseif ward then me.state.shieldEnd=now+math.min(60,tonumber(ward))
         elseif msg=="Holy Shield lowered" then me.state.shieldEnd=0
         elseif msg:match("^Smite  |  %d+ struck$") then me.flash=now+0.35
+        elseif msg:match("^Phaser hit  |  %d+/%d+ shots$") then me.phaserFlash=now+0.23
+        elseif msg:match("^Bat'leth  |  %d+ struck$") then me.bladeFlash=now+0.23
         elseif partnerWard then me.shieldUntil=now+math.min(60,tonumber(partnerWard))
         elseif msg=="Partner shield down" then me.shieldUntil=0
         elseif msg=="Partner smite" then me.partnerFlash=now+0.35 end
+        if msg=="Partner phaser" then me.partnerPhaser=now+0.23
+        elseif msg=="Partner sweep" then me.partnerBlade=now+0.23 end
     end
 end
 local function observe(now,dt)
@@ -369,6 +388,7 @@ local function observe(now,dt)
         other.state.phase=other.move.MovementMode==5 and "flight" or "ground"
         other.state.shieldEnd=me.shieldUntil
         other.flash=me.partnerFlash
+        other.phaserFlash,other.bladeFlash=me.partnerPhaser,me.partnerBlade
         render(other,now,dt)
     end
 end
@@ -384,7 +404,7 @@ local function guest(now,dt,active,a,batch)
         L.request(me,"join")
         a.pair=false
     elseif not me.linked then
-        if (a.pair or a.wings or a.shield or a.smite or a.status or a.kit) and now>=(me.hintAt or 0) then
+        if (a.pair or a.wings or a.shield or a.attack or a.charge or a.status or a.kit) and now>=(me.hintAt or 0) then
             me.hintAt=now+3
             if me.invited and now<=me.invited then U.say(me,"Seraph | Press F7 to accept the invitation.")
             elseif me.paused then U.say(me,"Seraph | Waiting for host. F7 on both PCs can refresh the pair.")
@@ -394,7 +414,7 @@ local function guest(now,dt,active,a,batch)
     end
     if not me.linked then return end
     if a.pair then a.status=true end
-    for _,op in ipairs({"wings","shield","smite","status","kit"}) do
+    for _,op in ipairs({"wings","shield","attack","charge","status","kit"}) do
         if a[op] and now>=(me.last[op] or 0) then
             me.last[op]=now+delay[op]
             L.request(me,op)
@@ -481,7 +501,7 @@ local function update()
     end
     running=false
 end
-U.log("Duo 1.0.2 | Waiting for a character. Simple="..tostring(cfg.simpleWings)
+U.log("Duo 1.0.3 | Waiting for a character. Simple="..tostring(cfg.simpleWings)
     .." visuals="..tostring(cfg.visuals).." kit="..tostring(cfg.autoKit).." hooks="..tostring(cfg.enableHooks))
 if type(LoopInGameThreadWithDelay)=="function" then
     LoopInGameThreadWithDelay(25,update)

@@ -9,6 +9,7 @@ end
 
 function R.new(level, now)
     return { level=level, capacity=R.range(level), charge=R.range(level),
+        shots=cfg.phaserShots, phaserReady=0, bladeReady=0, switchReady=0,
         phase="ground", lastTime=now, shieldEnd=0, shieldReady=0, smiteReady=0 }
 end
 
@@ -60,10 +61,12 @@ end
 
 function R.status(s,now)
     local function cd(t)
-        return t<=now and "ready" or (math.ceil(t-now).."s")
+        if t<=now then return "ready" end
+        if t-now<1 then return ("%.1fs"):format(math.ceil((t-now)*10)/10) end
+        return math.ceil(t-now).."s"
     end
     local guard=s.shieldEnd>now and "active" or cd(s.shieldReady)
-    return ("Agility %d  |  %d/%d m  |  Shield %s  |  Smite %s"):format(
-        s.level,floor(s.charge),s.capacity,guard,cd(s.smiteReady))
+    return ("Agility %d  |  %.1f/%.1f m  |  Shield %s  |  Smite %s  |  Phaser %d/%d"):format(
+        s.level,s.charge,s.capacity,guard,cd(s.smiteReady),s.shots,cfg.phaserShots)
 end
 return R

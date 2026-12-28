@@ -5,16 +5,20 @@ return {
     -- A host must first invite one guest with F7, then the guest accepts.
     -- When enabled, accepting and guest ability hotkeys use local chat.
     -- Turn off to type "Seraph join", "Seraph wings" etc. yourself.
-    chatShortcuts = true,
+    chatShortcuts = true, chargeKey = "F8",
     upKey = "SpaceBar", downKey = "LeftControl",
     forwardKey = "W", backKey = "S", leftKey = "A", rightKey = "D",
 
-    -- The first two values control distance in metres. Agility 0 = 75 m.
-    baseRange = 75, metresPerLevel = 10,
-    speed = 15, verticalSpeed = 8, rechargeSeconds = 16,
+    -- Agility 0 starts at 112.5 m. Each level still adds 10 m.
+    baseRange = 112.5, metresPerLevel = 10,
+    speed = 15, verticalSpeed = 8, rechargeSeconds = 8,
     -- Guard and pulse cooldowns run from activation.
-    shieldDuration = 6, shieldCooldown = 25,
+    shieldDuration = 9, shieldCooldown = 12.5,
     smiteRadius = 8, smiteDamage = 150, smiteCooldown = 8,
+    -- Q uses the equipped relic. F8 recharges a held phaser at a switch.
+    phaserShots = 12, phaserDamage = 180, phaserRange = 35,
+    phaserCooldown = 0.75, switchRange = 2.5,
+    bladeDamage = 220, bladeRange = 3, bladeCooldown = 2,
     showNotifications = true,
     -- Model alignment in centimetres / degrees relative to the held weapon.
     -- "auto" uses the long axis of the original weapon. Or choose X, Y or Z.

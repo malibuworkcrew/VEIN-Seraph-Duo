@@ -116,6 +116,7 @@ local function simple(ctx,group,parent,kind,side)
         assert(assigned~=false,"Could not set "..name)
         pose(ctx,o,label,loc,ang,scale)
         U.safe("basic tint",color,ctx,materials,o,0,rgb,label)
+        return o
     end
     local function box(x,y,z,w,d,h,c)
         primitive("Cube",vec(x,y,z),rot(0,0,0),vec(w/100,d/100,h/100),c)
@@ -136,6 +137,39 @@ local function simple(ctx,group,parent,kind,side)
     elseif kind=="cross" then
         box(0,0,24,5,6,77,gold);box(0,0,43,5,42,7,gold)
         box(3,0,34,1,3,50,blue);box(3,0,43,1,37,3,blue)
+    elseif kind=="phaser" then
+        -- A raked palm grip, split ceramic shell and gold emitter collar.
+        -- The grip stays at the item's origin. The beam axis is local +X.
+        local graphite,ceramic,plasma={.04,.055,.085},{.5,.56,.66},{.05,.84,1}
+        primitive("Cube",zero,rot(-15,0,0),vec(.043,.033,.135),graphite)
+        primitive("Sphere",vec(5,0,5),rot(0,0,0),vec(.22,.068,.064),graphite)
+        primitive("Sphere",vec(4,0,6.4),rot(0,0,0),vec(.21,.071,.049),ceramic)
+        box(5,0,5.4,15,7.15,.45,blue)
+        box(3.5,0,8.65,6,2,.55,graphite)
+        box(4.5,0,8.97,3.5,1.2,.2,plasma)
+        box(14,0,5.6,3.5,5,3.6,graphite)
+        box(15.5,0,5.6,1.2,5.3,3.9,gold)
+        group.idleScale,group.pulseScale=vec(.018,.045,.025),vec(.14,.068,.05)
+        group.accent=primitive("Sphere",vec(16.3,0,5.6),rot(0,0,0),group.idleScale,plasma)
+    elseif kind=="batleth" then
+        -- Mirrored swept blades and inner teeth flank a wrapped centre grip.
+        -- The weapon projects along local +Z like the native melee mesh.
+        local steel,iron,red={.57,.66,.76},{.055,.068,.09},{.85,.055,.017}
+        box(0,0,0,3.5,3.5,19,iron)
+        box(0,0,-9,4,4,1.8,gold)
+        primitive("Sphere",vec(0,0,13),rot(0,0,0),vec(.04,.6,.115),iron)
+        for _,sideSign in ipairs({-1,1}) do
+            local function edge(y,z,roll,w,d,h,tint)
+                primitive("Sphere",vec(0,sideSign*y,z),rot(0,0,sideSign*roll),vec(w,d,h),tint)
+            end
+            edge(23,18,72,.032,.14,.56,steel)
+            edge(41.5,33,34,.022,.093,.45,steel)
+            edge(24.5,27,21,.019,.065,.256,white)
+            edge(24,16,71,.038,.049,.444,iron)
+        end
+        primitive("Cube",vec(0,0,14),rot(0,0,45),vec(.052,.079,.079),gold)
+        group.idleScale,group.pulseScale=vec(.056,.053,.053),vec(.064,.1,.1)
+        group.accent=primitive("Cube",vec(0,0,14),rot(0,0,45),group.idleScale,red)
     else
         primitive("Sphere",vec(9,0,0),rot(0,0,0),vec(.12,.56,.72),gold)
         primitive("Sphere",vec(11,0,0),rot(0,0,0),vec(.12,.49,.65),blue)
@@ -147,9 +181,8 @@ end
 local function make(ctx,parent,kind,side)
     local name=side and (side<0 and "left wing" or "right wing") or kind
     local group={name=name}
-    -- simpleWings controls every model, including the shield and crucifix.
-    -- Only an explicit false opts into the procedural array bridge.
-    if cfg.simpleWings==false and not ctx.simple then
+    -- Only the original relics have optional procedural geometry.
+    if kind~="phaser" and kind~="batleth" and cfg.simpleWings==false and not ctx.simple then
         local ok,res=pcall(sculpt,ctx,group,parent,kind,side)
         if ok then return group end
         discard(ctx,group)
@@ -164,7 +197,7 @@ local function make(ctx,parent,kind,side)
 end
 
 function V.init(ctx)
-    ctx.visual={wings={},spread=0,updateAt=0}
+    ctx.visual={wings={},spread=0,updateAt=0,weaponErrors={}}
     ctx.simple=cfg.simpleWings~=false
 end
 
@@ -220,19 +253,35 @@ local function unmask(ctx)
         end)
     end
     v.wasVisible,v.host=nil,nil
-    discard(ctx,v.cross)
-    v.cross=nil
+    discard(ctx,v.weapon)
+    v.weapon,v.kind=nil,nil
 end
 
 -- Align the handle with the mesh's longest dimension, preserving the
 -- original grip origin and all of VEIN's melee animations and traces.
-local function orientation(ctx,host)
+local function orientation(ctx,host,kind)
+    -- A tall pistol grip can be longer than the barrel, so only compare
+    -- the two horizontal axes. The fallback assumes UE's forward axis.
+    if kind=="phaser" then
+        local yaw=0
+        if host:IsA("/Script/Engine.StaticMeshComponent") then
+            local lo,hi={},{}
+            U.trace(ctx,"phaser read weapon bounds",function() host:GetLocalBounds(lo,hi) end)
+            if lo.X and hi.X and lo.Y and hi.Y then
+                local y=hi.Y-lo.Y>hi.X-lo.X
+                local axis=y and "Y" or "X"
+                yaw=y and 90 or 0
+                if math.abs(lo[axis])>math.abs(hi[axis]) then yaw=yaw-180 end
+            end
+        end
+        return rot(0,yaw,0)
+    end
     local axis,flip=cfg.weaponAxis,cfg.weaponFlip
     if axis=="auto" then
         axis="Z"
         if host:IsA("/Script/Engine.StaticMeshComponent") then
             local lo,hi={},{}
-            U.trace(ctx,"cross read weapon bounds",function() host:GetLocalBounds(lo,hi) end)
+            U.trace(ctx,kind.." read weapon bounds",function() host:GetLocalBounds(lo,hi) end)
             if lo.X and hi.X then
                 local x,y,z=hi.X-lo.X,hi.Y-lo.Y,hi.Z-lo.Z
                 if x>y and x>z then axis="X" elseif y>z then axis="Y" end
@@ -246,21 +295,38 @@ local function orientation(ctx,host)
     return rot(0,cfg.weaponTwist,flip and 180 or 0)
 end
 
-local function weapon(ctx,held)
+local function weapon(ctx,held,kind)
     local v=ctx.visual
     local host=U.valid(held) and held:GetMesh() or nil
-    if U.same(v.host,host) and v.cross and U.valid(v.cross[1]) then return end
+    if v.kind==kind and U.same(v.host,host) and v.weapon and U.valid(v.weapon[1]) then return end
     unmask(ctx)
-    if not U.valid(host) then return end
-    local angle=orientation(ctx,host)
-    v.cross=make(ctx,host,"cross")
-    pose(ctx,v.cross[1],v.cross.name,cfg.weaponOffset,angle)
+    if not U.valid(host) or v.weaponErrors[kind] then return end
+    if kind~="cross" and kind~="phaser" and kind~="batleth" then return end
+    local angle=orientation(ctx,host,kind)
+    v.weapon=make(ctx,host,kind)
+    pose(ctx,v.weapon[1],v.weapon.name,cfg.weaponOffset,angle)
     assert(U.valid(host),"Weapon no longer equipped")
-    v.host=host
+    v.host,v.kind=host,kind
     v.wasVisible=host:IsVisible()
     if v.wasVisible then U.trace(ctx,"mask original weapon",function()
         host:SetVisibility(false,false)
     end) end
+end
+-- Reuse a single accent mesh. No spawn, timer or per-frame material calls.
+local function pulse(ctx,now)
+    local v=ctx.visual
+    local g=v.weapon
+    if not g or not g.accent then return end
+    local deadline=v.kind=="phaser" and ctx.phaserFlash or nil
+    if v.kind=="batleth" then deadline=ctx.bladeFlash end
+    local active=now<(deadline or 0)
+    if (g.active==true)==active then return end
+    g.active=active
+    if U.valid(g.accent) and U.valid(v.host) then
+        U.safe("weapon pulse",U.trace,ctx,v.kind.." pulse",function()
+            g.accent:SetRelativeScale3D(active and g.pulseScale or g.idleScale)
+        end)
+    end
 end
 local function shield(ctx,now)
     local v=ctx.visual
@@ -283,7 +349,7 @@ local function shield(ctx,now)
     end
 end
 
-function V.update(ctx,now,dt,held)
+function V.update(ctx,now,dt,held,kind)
     if not cfg.visuals or not ctx.visual or not U.valid(ctx.pawn) then return end
     local v=ctx.visual
     -- Avoid repeated creation attempts if an engine update changes an API.
@@ -298,11 +364,15 @@ function V.update(ctx,now,dt,held)
     end
     if now>=v.updateAt then
         v.updateAt=now+0.14
-        if not v.weaponError then
-            local ok,err=pcall(weapon,ctx,held)
-            if not ok then v.weaponError=true;unmask(ctx);U.log("Weapon: "..tostring(err)) end
+        kind=kind or "cross"
+        if v.weaponErrors[kind] then
+            if v.weapon then unmask(ctx) end
+        else
+            local ok,err=pcall(weapon,ctx,held,kind)
+            if not ok then v.weaponErrors[kind]=true;unmask(ctx);U.log("Weapon: "..tostring(err)) end
         end
     end
+    pulse(ctx,now)
     if not v.guardError then
         local ok,err=pcall(shield,ctx,now)
         if not ok then

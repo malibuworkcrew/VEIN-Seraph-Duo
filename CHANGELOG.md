@@ -2,6 +2,10 @@
 
 Versions follow the recovered gameplay builds. Prerelease suffixes identify the new packaging. Original game version fields keep the numeric core for loader compatibility.
 
+## v1.0.3-beta.1
+
+Add the Taser phaser, switch charging, a Machete sweep and longer flights.
+
 ## v1.0.2-beta.1
 
 Improve pairing recovery and restoration of the relic visuals.
