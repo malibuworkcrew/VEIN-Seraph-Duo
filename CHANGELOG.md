@@ -2,6 +2,10 @@
 
 Versions follow the recovered gameplay builds. Prerelease suffixes identify the new packaging. Original game version fields keep the numeric core for loader compatibility.
 
+## v1.0.5-beta.1
+
+Refine the crescent blade, grips and hit feedback.
+
 ## v1.0.4-beta.1
 
 Add shot feedback, charge tracking on hits and a manual check for standing dead zombies.

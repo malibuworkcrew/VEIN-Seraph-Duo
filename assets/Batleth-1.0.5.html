@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Bat’leth · Seraph Duo 1.0.5</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#f3eddf;--gold:#d9ae7d;--line:#e5cfaa35}
+body{margin:0;background:#090f19;color:var(--ink);font:15px/1.4 "Segoe UI",system-ui,sans-serif}
+main{position:relative;max-width:1920px;margin:auto;min-height:480px;height:100vh;height:100svh;display:flex;flex-direction:column;padding:clamp(17px,3.6vw,58px) clamp(20px,5vw,96px) clamp(18px,3vw,40px);background:radial-gradient(ellipse at 50% 47%,#263646 0,#142131 39%,#0c1421 68%,#080e18 91%);overflow:hidden}
+header,footer,.brand,.actions,.hint,button{display:flex;align-items:center}
+header,footer{justify-content:space-between;gap:14px}
+header{border-bottom:1px solid var(--line);padding-bottom:17px}
+.brand,.label,.version{font-size:12px;letter-spacing:.22em;text-transform:uppercase;font-weight:600}
+.brand{gap:14px}.brand svg{width:34px;color:var(--gold)}
+.version{color:var(--gold);font-weight:500;font-variant-numeric:tabular-nums}
+.heading{text-align:center;padding-top:clamp(22px,4vh,62px);pointer-events:none}
+.label{color:var(--gold);font-size:10px;letter-spacing:.3em;display:flex;align-items:center;justify-content:center;gap:14px}
+.label:before,.label:after{content:"";width:27px;height:1px;background:#daa96a80}
+h1{font:normal clamp(44px,min(7vw,9vh),102px)/1.1 "Palatino Linotype",Palatino,Georgia,serif;letter-spacing:-.035em;margin:8px 0 0}
+.studio{position:relative;flex:1;min-height:130px;margin:0 -2vw}
+canvas{position:absolute;inset:0;width:100%;height:100%;outline-offset:-3px;touch-action:none;cursor:grab;user-select:none;filter:drop-shadow(0 12px 12px #0308128f)}
+canvas:active{cursor:grabbing}
+.studio:before{content:"";position:absolute;bottom:5%;left:19%;right:19%;height:8%;background:radial-gradient(ellipse,#0206116e 0,transparent 70%);filter:blur(8px);pointer-events:none}
+footer{border-top:1px solid var(--line);padding-top:20px}
+.hint{gap:10px;font-size:14px;color:#d3d7db}
+svg{display:block;flex-shrink:0}.hint svg{color:var(--gold)}
+.actions{gap:10px}
+button{color:var(--ink);font:500 14px/1 "Segoe UI",system-ui,sans-serif;border:1px solid #d9e1ed40;border-radius:7px;background:#ffffff05;gap:9px;justify-content:center;min-height:44px;padding:0 19px;cursor:pointer}
+button:hover{background:#ffffff12;border-color:#d9ae7d}
+button:focus-visible,canvas:focus-visible{outline:2px solid var(--gold)}
+#sweep{background:#581f2d;border-color:#a16763}#sweep:hover,#sweep[aria-pressed=true]{background:#842b40;border-color:#f4bb9e}
+#sweep[aria-pressed=true] svg{fill:#ffa998}
+[hidden]{display:none}
+@media(max-width:620px){
+main{min-height:470px;padding-top:24px}
+.brand,.version{font-size:10px}.brand{gap:9px}.brand svg{width:29px}
+.heading{padding-top:clamp(22px,7vh,66px)}h1{font-size:clamp(48px,14vw,72px)}
+footer{flex-direction:column;gap:19px;padding:16px 0 6px}
+.studio{margin:0 -12px}
+.hint{font-size:13px}
+button{padding:0 15px}
+}
+@media(max-height:550px) and (min-width:621px){
+main{min-height:315px;padding:12px 4vw}
+header,footer{padding:5px 0;border:0}
+.heading{position:absolute;left:50%;top:13px;transform:translateX(-50%)}
+h1{font-size:30px;margin:2px 0}.label{font-size:8px}.label:before,.label:after{display:none}
+.studio{margin-top:12px}.brand{font-size:10px}.brand svg{width:23px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg viewBox="0 0 40 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 2l13 4 6 15 6-15 13-4-7 9-6 2-6 13-6-13-6-2z"/><path d="M20 2l3 5-3 7-3-7z" fill="currentColor" stroke="none"/></svg>Seraph Duo</div>
+<span class="version">1.0.5</span>
+</header>
+<div class="heading"><div class="label">3D preview</div><h1>Bat’leth</h1></div>
+<div class="studio">
+<canvas id="view" tabindex="0" aria-label="Bat’leth 3D model. Drag or use the arrow keys to rotate. Press Home to reset.">Bat’leth 3D preview</canvas>
+</div>
+<footer>
+<div class="hint"><svg viewBox="0 0 28 24" width="25" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4C5 5 2 8 2 12s6 8 12 8 12-4 12-8-4-7-9-8M20 1l-4 3 3 4"/><circle cx="14" cy="12" r="2.5"/></svg>Drag to rotate</div>
+<div class="actions">
+<button id="reset"><svg viewBox="0 0 22 22" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9a8.2 8.2 0 1 1 1.4 7M3 3v6h6"/></svg>Reset view</button>
+<button id="sweep" aria-pressed="false"><svg viewBox="0 0 22 22" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M11 19L3 11C-2 5 6-1 11 6c5-7 13-1 8 5z"/></svg>Sweep</button>
+</div>
+</footer>
+</main>
+<script>
+"use strict";
+const model=[{"shape":"Cylinder","x":0.0,"y":0.0,"z":0.0,"angle":0.0,"length":19.0,"width":3.55,"depth":3.05,"rgb":[0.215,0.023,0.044],"accent":false},{"shape":"Cylinder","x":-9.02,"y":0.0,"z":0.0,"angle":0.0,"length":1.0,"width":3.83,"depth":3.32,"rgb":[0.91,0.49,0.18],"accent":false},{"shape":"Cylinder","x":9.02,"y":0.0,"z":0.0,"angle":0.0,"length":1.0,"width":3.83,"depth":3.32,"rgb":[0.91,0.49,0.18],"accent":false},{"shape":"Cylinder","x":0.0,"y":12.2,"z":0.0,"angle":0.0,"length":24.0,"width":6.8,"depth":1.68,"rgb":[0.5,0.595,0.7],"accent":false},{"shape":"Cylinder","x":0.0,"y":15.26,"z":0.0,"angle":0.0,"length":24.0,"width":0.96,"depth":0.81,"rgb":[0.78,0.86,0.95],"accent":false},{"shape":"Cylinder","x":-22.2,"y":2.16,"z":0.0,"angle":-11.0,"length":18.6,"width":3.55,"depth":3.05,"rgb":[0.215,0.023,0.044],"accent":false},{"shape":"Cylinder","x":-30.857952,"y":3.842935,"z":0.0,"angle":-11.0,"length":1.0,"width":3.83,"depth":3.32,"rgb":[0.91,0.49,0.18],"accent":false},{"shape":"Cylinder","x":-13.542048,"y":0.477065,"z":0.0,"angle":-11.0,"length":1.0,"width":3.83,"depth":3.32,"rgb":[0.91,0.49,0.18],"accent":false},{"shape":"Cylinder","x":-11.42,"y":5.32,"z":0.0,"angle":-87.0,"length":10.28,"width":4.25,"depth":1.36,"rgb":[0.38,0.46,0.56],"accent":false},{"shape":"Sphere","x":-11.42,"y":5.15,"z":0.0,"angle":0.0,"length":1.38,"width":1.38,"depth":2.45,"rgb":[0.91,0.49,0.18],"accent":false},{"shape":"Sphere","x":-11.3,"y":0.14,"z":0.0,"angle":-6.0,"length":6.2,"width":3.6,"depth":2.62,"rgb":[0.5,0.595,0.7],"accent":false},{"shape":"Cylinder","x":-19.3,"y":13.18,"z":0.0,"angle":-7.2,"length":16.1,"width":6.77,"depth":1.68,"rgb":[0.5,0.595,0.7],"accent":false},{"shape":"Cylinder","x":-18.9,"y":16.13,"z":0.0,"angle":-7.2,"length":14.8,"width":0.96,"depth":0.81,"rgb":[0.78,0.86,0.95],"accent":false},{"shape":"Sphere","x":-32.09,"y":9.51,"z":0.0,"angle":-67.0,"length":15.17,"width":6.48,"depth":1.56,"rgb":[0.38,0.46,0.56],"accent":false},{"shape":"Sphere","x":-38.35,"y":11.22,"z":0.0,"angle":-31.0,"length":22.8,"width":7.44,"depth":1.8,"rgb":[0.5,0.595,0.7],"accent":false},{"shape":"Sphere","x":-45.37,"y":16.68,"z":0.0,"angle":-49.3,"length":17.87,"width":5.94,"depth":1.59,"rgb":[0.5,0.595,0.7],"accent":false},{"shape":"Cone","x":-51.03,"y":27.675,"z":0.0,"angle":115.25643,"length":20.95295,"width":5.8,"depth":1.28,"rgb":[0.5,0.595,0.7],"accent":false},{"shape":"Sphere","x":-27.62,"y":14.28,"z":0.0,"angle":-26.0,"length":11.38,"width":6.58,"depth":1.63,"rgb":[0.5,0.595,0.7],"accent":false},{"shape":"Cone","x":-30.395,"y":23.22,"z":0.0,"angle":101.979198,"length":16.621976,"width":6.51,"depth":1.42,"rgb":[0.5,0.595,0.7],"accent":false},{"shape":"Cylinder","x":22.2,"y":2.16,"z":0.0,"angle":11.0,"length":18.6,"width":3.55,"depth":3.05,"rgb":[0.215,0.023,0.044],"accent":false},{"shape":"Cylinder","x":13.542048,"y":0.477065,"z":0.0,"angle":11.0,"length":1.0,"width":3.83,"depth":3.32,"rgb":[0.91,0.49,0.18],"accent":false},{"shape":"Cylinder","x":30.857952,"y":3.842935,"z":0.0,"angle":11.0,"length":1.0,"width":3.83,"depth":3.32,"rgb":[0.91,0.49,0.18],"accent":false},{"shape":"Cylinder","x":11.42,"y":5.32,"z":0.0,"angle":87.0,"length":10.28,"width":4.25,"depth":1.36,"rgb":[0.38,0.46,0.56],"accent":false},{"shape":"Sphere","x":11.42,"y":5.15,"z":0.0,"angle":0.0,"length":1.38,"width":1.38,"depth":2.45,"rgb":[0.91,0.49,0.18],"accent":false},{"shape":"Sphere","x":11.3,"y":0.14,"z":0.0,"angle":6.0,"length":6.2,"width":3.6,"depth":2.62,"rgb":[0.5,0.595,0.7],"accent":false},{"shape":"Cylinder","x":19.3,"y":13.18,"z":0.0,"angle":7.2,"length":16.1,"width":6.77,"depth":1.68,"rgb":[0.5,0.595,0.7],"accent":false},{"shape":"Cylinder","x":18.9,"y":16.13,"z":0.0,"angle":7.2,"length":14.8,"width":0.96,"depth":0.81,"rgb":[0.78,0.86,0.95],"accent":false},{"shape":"Sphere","x":32.09,"y":9.51,"z":0.0,"angle":67.0,"length":15.17,"width":6.48,"depth":1.56,"rgb":[0.38,0.46,0.56],"accent":false},{"shape":"Sphere","x":38.35,"y":11.22,"z":0.0,"angle":31.0,"length":22.8,"width":7.44,"depth":1.8,"rgb":[0.5,0.595,0.7],"accent":false},{"shape":"Sphere","x":45.37,"y":16.68,"z":0.0,"angle":49.3,"length":17.87,"width":5.94,"depth":1.59,"rgb":[0.5,0.595,0.7],"accent":false},{"shape":"Cone","x":51.03,"y":27.675,"z":0.0,"angle":64.74357,"length":20.95295,"width":5.8,"depth":1.28,"rgb":[0.5,0.595,0.7],"accent":false},{"shape":"Sphere","x":27.62,"y":14.28,"z":0.0,"angle":26.0,"length":11.38,"width":6.58,"depth":1.63,"rgb":[0.5,0.595,0.7],"accent":false},{"shape":"Cone","x":30.395,"y":23.22,"z":0.0,"angle":78.020802,"length":16.621976,"width":6.51,"depth":1.42,"rgb":[0.5,0.595,0.7],"accent":false},{"shape":"Cube","x":0.0,"y":12.1,"z":0.0,"angle":45.0,"length":4.4,"width":4.4,"depth":1.88,"rgb":[0.91,0.49,0.18],"accent":true},{"shape":"Cube","x":0.0,"y":11.8,"z":0.0,"angle":45.0,"length":2.4,"width":2.4,"depth":2.3,"rgb":[0.92,0.018,0.077],"accent":false},{"shape":"Sphere","x":-0.815,"y":12.61,"z":0.0,"angle":0.0,"length":2.34,"width":2.34,"depth":3.62,"rgb":[0.92,0.018,0.077],"accent":false},{"shape":"Sphere","x":0.815,"y":12.61,"z":0.0,"angle":0.0,"length":2.34,"width":2.34,"depth":3.62,"rgb":[0.92,0.018,0.077],"accent":false}];
+const canvas=document.getElementById("view"),ctx=canvas.getContext("2d");
+const sweep=document.getElementById("sweep"),reset=document.getElementById("reset");
+const {sin,cos,sqrt,min,max,abs,pow}=Math;
+let yaw=0,pitch=0,drag=null,active=false,queued=false,lastW=0,lastH=0,frame,depth;
+const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
+const parts=model.map(p=>{
+  const a=p.angle*Math.PI/180,c=cos(a),s=sin(a),u=p.length/2,v=p.width/2,w=p.depth/2;
+  const pos=[p.x,p.y,p.z],half=[abs(c)*u+abs(s)*v,abs(s)*u+abs(c)*v,w];
+  for(let i=0;i<3;i++){low[i]=min(low[i],pos[i]-half[i]);high[i]=max(high[i],pos[i]+half[i])}
+  return {...p,c,s,u,v,w};
+});
+const mid=low.map((x,i)=>(high[i]+x)/2),extent=low.map((x,i)=>(high[i]-x)/2);
+sweep.hidden=!model.some(p=>p.accent);
+function request(){
+  if(!queued){queued=true;requestAnimationFrame(draw)}
+}
+function draw(){
+  queued=false;
+  const cssW=canvas.clientWidth,cssH=canvas.clientHeight;
+  if(cssW<1||cssH<1)return;
+  const scale=min(drag?1:max(1.55,window.devicePixelRatio||1),sqrt((drag?640000:3200000)/(cssW*cssH)));
+  const W=Math.round(cssW*scale),H=Math.round(cssH*scale);
+  if(W!==lastW||H!==lastH){
+    canvas.width=lastW=W;canvas.height=lastH=H;
+    frame=ctx.createImageData(W,H);depth=new Float32Array(W*H);
+  }
+  const out=frame.data;
+  depth.fill(-Infinity);out.fill(0);
+  const a=cos(yaw),b=sin(yaw),c=cos(pitch),s=sin(pitch);
+  const fit=min(W*.46/extent[0],H*.415/max(extent[1],abs(s*b)*extent[0]+abs(c)*extent[1]+abs(s*a)*extent[2]));
+  // Intersect orthographic rays with analytic solids in each part's local frame.
+  for(const p of parts){
+    const X=p.x-mid[0],Y=p.y-mid[1],Z=p.z-mid[2];
+    const ox=X*a+Z*b,oy=Y*c+(X*b-Z*a)*s,oz=Y*s+(Z*a-X*b)*c;
+    const ux=a*p.c,uy=s*b*p.c+c*p.s,uz=-c*b*p.c+s*p.s;
+    const vx=-a*p.s,vy=-s*b*p.s+c*p.c,vz=c*b*p.s+s*p.c;
+    const wx=b,wy=-s*a,wz=c*a;
+    const factor=active&&p.accent?5.3/4.4:1;
+    const u=p.u*factor,v=p.v*factor,w=p.w;
+    if(!(u>0&&v>0&&w>0))continue;
+    const rx=abs(ux)*u+abs(vx)*v+abs(wx)*w,ry=abs(uy)*u+abs(vy)*v+abs(wy)*w;
+    const left=max(0,Math.floor(W/2+fit*(ox-rx))),right=min(W,Math.ceil(W/2+fit*(ox+rx)));
+    const top=max(0,Math.floor(H/2-fit*(oy+ry))),bottom=min(H,Math.ceil(H/2-fit*(oy-ry)));
+    const dx=uz/u,dy=vz/v,dz=wz/w;
+    const cube=p.shape==="Cube",sphere=p.shape==="Sphere",cone=p.shape==="Cone";
+    const k=sphere?1:cone?-.25:0,offset=cone?1:0;
+    const qa=k*dx*dx+dy*dy+dz*dz;
+    const red=p.rgb[0],green=p.rgb[1],blue=p.rgb[2];
+    const metal=min(1,.16+max(red,green,blue)*.92);
+    for(let j=top;j<bottom;j++){
+      const sy=(H/2-j-.5)/fit-oy;
+      for(let i=left;i<right;i++){
+        const sx=(i+.5-W/2)/fit-ox;
+        const x=(sx*ux+sy*uy)/u,y=(sx*vx+sy*vy)/v,z=(sx*wx+sy*wy)/w;
+        let t=-Infinity,nx=0,ny=0,nz=0;
+        if(cube){
+          const tx=abs(dx)>1e-10?(Math.sign(dx)-x)/dx:Infinity;
+          const ty=abs(dy)>1e-10?(Math.sign(dy)-y)/dy:Infinity;
+          const tz=abs(dz)>1e-10?(Math.sign(dz)-z)/dz:Infinity;
+          t=min(tx,ty,tz);
+          if(abs(x+t*dx)>1.000001||abs(y+t*dy)>1.000001||abs(z+t*dz)>1.000001)continue;
+          if(t===tx)nx=Math.sign(dx);else if(t===ty)ny=Math.sign(dy);else nz=Math.sign(dz);
+        }else{
+          const qb=k*(x-offset)*dx+y*dy+z*dz;
+          const qc=k*(x-offset)*(x-offset)+y*y+z*z-(cone?0:1);
+          const disc=qb*qb-qa*qc;
+          if(disc>=0){
+            if(abs(qa)>1e-12){
+              const root=sqrt(disc);
+              const t1=(-qb+root)/qa,t2=(-qb-root)/qa;
+              if(abs(x+dx*t1)<=1.000001)t=t1;
+              if(t2>t&&abs(x+dx*t2)<=1.000001)t=t2;
+            }else if(abs(qb)>1e-12){
+              const t1=-qc/(2*qb);
+              if(abs(x+dx*t1)<=1.000001)t=t1;
+            }
+          }
+          if(t>-Infinity){nx=k*(x+dx*t-offset);ny=y+dy*t;nz=z+dz*t}
+          if(!sphere&&abs(dx)>1e-10&&(!cone||dx<0)){
+            const cap=(Math.sign(dx)-x)/dx,cy=y+cap*dy,cz=z+cap*dz;
+            if(cap>t&&cy*cy+cz*cz<=1){t=cap;nx=Math.sign(dx);ny=nz=0}
+          }
+        }
+        const id=j*W+i;
+        if(!(oz+t>depth[id]))continue;
+        depth[id]=oz+t;
+        nx/=u;ny/=v;nz/=w;
+        const inv=1/max(.0000001,sqrt(nx*nx+ny*ny+nz*nz));
+        const h=(nx*ux+ny*vx+nz*wx)*inv,l=(nx*uy+ny*vy+nz*wy)*inv,f=max(0,(nx*uz+ny*vz+nz*wz)*inv);
+        const key=max(0,-.46*h+.65*l+.6*f),fill=max(0,.83*h-.26*l+.49*f);
+        const spec=metal*(1.25*pow(max(0,-.258*h+.365*l+.894*f),48)+.55*pow(max(0,.48*h-.15*l+.864*f),30));
+        const edge=pow(max(0,1-f),3)*metal,ambient=.23+.07*l,px=id*4;
+        const rr=red*(ambient+key*.98+fill*.24)+spec+edge*.32;
+        const gg=green*(ambient+key*.92+fill*.36)+spec*.97+edge*.48;
+        const bb=blue*(ambient+key*.83+fill*.51)+spec*.92+edge*.68;
+        out[px]=255*sqrt(rr);out[px+1]=255*sqrt(gg);out[px+2]=255*sqrt(bb);out[px+3]=255;
+      }
+    }
+  }
+  ctx.putImageData(frame,0,0);
+}
+function home(){yaw=-.105;pitch=.13;request()}
+function rotate(x,y){yaw+=x;pitch=max(-1.54,min(1.54,pitch+y));request()}
+canvas.addEventListener("pointerdown",e=>{
+  if(drag||e.button!==0)return;
+  canvas.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+});
+canvas.addEventListener("pointermove",e=>{
+  if(!drag||drag.id!==e.pointerId)return;
+  rotate((e.clientX-drag.x)*4.5/canvas.clientWidth,(e.clientY-drag.y)*4.5/canvas.clientWidth);
+  drag.x=e.clientX;drag.y=e.clientY;
+});
+function end(e){if(drag&&drag.id===e.pointerId){drag=null;request()}}
+for(const event of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(event,end);
+canvas.addEventListener("keydown",e=>{
+  const delta={ArrowUp:[0,-.12],ArrowDown:[0,.12],ArrowRight:[.12,0],ArrowLeft:[-.12,0]}[e.key];
+  if(delta){rotate(...delta);e.preventDefault()}else if(e.key==="Home"){home();e.preventDefault()}
+});
+reset.addEventListener("click",home);
+sweep.addEventListener("click",()=>{active=!active;sweep.setAttribute("aria-pressed",String(active));request()});
+window.addEventListener("resize",request);
+home();
+</script>
+</body>
+</html>

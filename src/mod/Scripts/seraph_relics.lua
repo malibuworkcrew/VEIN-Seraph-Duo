@@ -306,7 +306,13 @@ local function hit(ctx,target,damage,range,origin,kind)
     -- Once dispatched, even an exception or delayed effect must end a
     -- single-target shot. Keep this distinct from a failed sight check.
     if not confirmed then return false,"unconfirmed" end
-    return true
+    -- Only show health loss the host actually observed.
+    local detail
+    if reason=="death" then detail="Kill"
+    elseif after~=nil then
+        detail=("%.1f damage"):format(before-math.max(0,after))
+    else detail="Target removed" end
+    return true,nil,detail
 end
 
 local zombiePath="/Script/Vein.VeinZombieCharacter"

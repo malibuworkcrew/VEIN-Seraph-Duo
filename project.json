@@ -1,7 +1,7 @@
 {
   "id": "vein",
-  "version": "1.0.4-beta.1",
-  "payloadVersion": "1.0.4",
+  "version": "1.0.5-beta.1",
+  "payloadVersion": "1.0.5",
   "mods": "Vein/Binaries/Win64/ue4ss/Mods",
   "platform": "windows",
   "settings": {
@@ -857,6 +857,6 @@
   "saves": "Start with a disposable world. Items granted in play can remain after removal.",
   "limits": "The 1.0.0 host crash was reported. Later mitigations need live validation. Detailed procedural meshes are experimental.",
   "plan": "Verify host stability across travel and respawn. Check guest controls and visuals.",
-  "change": "Add shot feedback, charge tracking on hits and a manual check for standing dead zombies.",
+  "change": "Refine the crescent blade, grips and hit feedback.",
   "unique": "baseRange"
 }

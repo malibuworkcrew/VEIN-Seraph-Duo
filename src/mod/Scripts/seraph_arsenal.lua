@@ -58,7 +58,7 @@ local function candidate(c,origin,aim,z,range,beam)
     local across=x*aim.y-y*aim.x
     local offset=math.sqrt(up*up+across*across)
     if offset>0.48+along*0.105 then return end
-    return offset/(along+2)+along*0.0002,math.sqrt(d2)
+    return offset/(along+2)+along*0.0002,math.sqrt(d2),{X=p.X,Y=p.Y,Z=p.Z+dz*100}
 end
 
 local function strike(c,beam)
@@ -73,25 +73,25 @@ local function strike(c,beam)
         aim.tan=aim.sin/math.max(.001,aim.cos)
     end
     local cls=U.asset("/Script/Vein.VeinZombieCharacter")
-    if not U.valid(cls) then return 0 end
+    if not U.valid(cls) then return 0,"unconfirmed" end
     local out,hits={},{}
     U.trace(c,"weapon GetAllActorsOfClass",function()
         U.game():GetAllActorsOfClass(c.pawn,cls,out)
     end)
     for _,z in ipairs(U.actors(out)) do
-        local score,dist=U.safe("weapon aim",candidate,c,origin,aim,z,range,beam)
-        if score then hits[#hits+1]={score=score,target=z,distance=dist} end
+        local score,dist,point=U.safe("weapon aim",candidate,c,origin,aim,z,range,beam)
+        if score then hits[#hits+1]={score=score,target=z,distance=dist,point=point} end
     end
     table.sort(hits,function(a,b) return a.score<b.score end)
     local count,pending=0,false
     for _,hit in ipairs(hits) do
-        local struck,reason=U.safe("weapon hit",E.hit,c,hit.target,damage,range,beam and "phaser" or "batleth")
+        local struck,reason,detail=U.safe("weapon hit",E.hit,c,hit.target,damage,range,beam and "phaser" or "batleth")
         if struck then
             count=count+1
-            if beam then return count,"hit",hit.distance end
+            if beam then return count,"hit",{distance=hit.distance,point=hit.point,detail=detail} end
         elseif reason=="unconfirmed" or struck==nil then
             pending=true
-            if beam then return 0,"unconfirmed",hit.distance end
+            if beam then return 0,"unconfirmed",{distance=hit.distance,point=hit.point} end
         end
     end
     return count,pending and "unconfirmed" or "miss"
@@ -116,10 +116,13 @@ function A.attack(c,now,phaserOnly)
         s.phaserReady=now+cfg.phaserCooldown
         if s.shots<=0 then U.say(c,"Phaser empty  |  "..cfg.chargeKey.." by a light switch");return end
         c.phaserFlash,c.equipAt=now+0.4,0
-        local count,outcome,dist=U.safe("resolve phaser",strike,c,true)
-        c.beamMetres=dist
+        local count,outcome,result=U.safe("resolve phaser",strike,c,true)
+        c.beamMetres=result and result.distance or cfg.phaserRange
+        c.beamEnd=result and result.point or nil
         if count==1 then s.shots=s.shots-1 end
-        U.say(c,"Phaser "..(outcome or "unconfirmed").."  |  "..battery(s))
+        local detail=result and result.detail
+        local msg=("Phaser %s  |  %s  |  %.1f m"):format(outcome or "unconfirmed",battery(s),c.beamMetres)
+        U.say(c,detail and (msg.."  |  "..detail) or msg)
     else
         if now<s.bladeReady then return end
         s.bladeReady=now+cfg.bladeCooldown

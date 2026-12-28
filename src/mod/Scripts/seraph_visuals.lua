@@ -102,7 +102,7 @@ end
 local function simple(ctx,group,parent,kind,side)
     local root=add(ctx,group,"/Script/Engine.SceneComponent",parent)
     local gold,white,blue={1,0.54,0.08},{0.96,0.92,0.79},{0.015,0.06,0.19}
-    local assets,materials={},{}
+    local assets,materials,bounds={},{},{}
     local function primitive(name,loc,ang,scale,rgb)
         if not assets[name] then
             assets[name]=U.trace(ctx,group.name.." load "..name,function()
@@ -114,6 +114,25 @@ local function simple(ctx,group,parent,kind,side)
         local o,label=add(ctx,group,"/Script/Engine.StaticMeshComponent",root)
         local assigned=U.trace(ctx,label.." set "..name,function() return o:SetStaticMesh(asset) end)
         assert(assigned~=false,"Could not set "..name)
+        -- Centre the taper and grip meshes even if the cooked pivot lies
+        -- at the foot. Read unscaled bounds just once per shape per build.
+        if name=="Cone" or name=="Cylinder" then
+            local b=bounds[name]
+            if not b then
+                local lo,hi={},{}
+                if o.GetLocalBounds then
+                    U.safe("blade primitive bounds",function() o:GetLocalBounds(lo,hi) end)
+                end
+                if lo.X and lo.Y and lo.Z and hi.X and hi.Y and hi.Z
+                    and hi.Z>lo.Z and hi.X>lo.X and hi.Y>lo.Y then
+                    b={x=100/(hi.X-lo.X),y=100/(hi.Y-lo.Y),z=100/(hi.Z-lo.Z),base=(hi.Z+lo.Z)/2}
+                else b={x=1,y=1,z=1,base=0} end
+                bounds[name]=b
+            end
+            scale=vec(scale.X*b.x,scale.Y*b.y,scale.Z*b.z)
+            local a,t=math.rad(ang.Roll),b.base*scale.Z
+            loc=vec(loc.X,loc.Y-t*math.sin(a),loc.Z-t*math.cos(a))
+        end
         pose(ctx,o,label,loc,ang,scale)
         U.safe("basic tint",color,ctx,materials,o,0,rgb,label)
         return o
@@ -156,24 +175,55 @@ local function simple(ctx,group,parent,kind,side)
         group.tracer=primitive("Sphere",vec(16.3,0,5.6),rot(0,0,0),vec(.001,.001,.001),plasma)
         U.trace(ctx,"phaser park tracer",function() group.tracer:SetVisibility(false,false) end)
     elseif kind=="batleth" then
-        -- Mirrored swept blades and inner teeth flank a wrapped centre grip.
-        -- The weapon projects along local +Z like the native melee mesh.
-        local steel,iron,red={.57,.66,.76},{.055,.068,.09},{.85,.055,.017}
-        box(0,0,0,3.5,3.5,19,iron)
-        box(0,0,-9,4,4,1.8,gold)
-        primitive("Sphere",vec(0,0,13),rot(0,0,0),vec(.04,.6,.115),iron)
-        for _,sideSign in ipairs({-1,1}) do
-            local function edge(y,z,roll,w,d,h,tint)
-                primitive("Sphere",vec(0,sideSign*y,z),rot(0,0,sideSign*roll),vec(w,d,h),tint)
-            end
-            edge(23,18,72,.032,.14,.56,steel)
-            edge(41.5,33,34,.022,.093,.45,steel)
-            edge(24.5,27,21,.019,.065,.256,white)
-            edge(24,16,71,.038,.049,.444,iron)
+        -- Blade coordinates are in cm. The back follows the native shaft
+        -- (+Z), so the hand closes around the middle of three open grips.
+        local silver,bright,steel={.50,.595,.70},{.78,.86,.95},{.38,.46,.56}
+        local wrap,brass,ruby={.215,.023,.044},{.91,.49,.18},{.92,.018,.077}
+        local function bar(u,v,span,w,d,a,c)
+            return primitive("Cylinder",vec(0,v,u),rot(0,0,a),vec(d/100,w/100,span/100),c)
         end
-        primitive("Cube",vec(0,0,14),rot(0,0,45),vec(.052,.079,.079),gold)
-        group.idleScale,group.pulseScale=vec(.056,.053,.053),vec(.064,.1,.1)
-        group.accent=primitive("Cube",vec(0,0,14),rot(0,0,45),group.idleScale,red)
+        local function leaf(u,v,span,w,d,a,c)
+            return primitive("Sphere",vec(0,v,u),rot(0,0,a),vec(d/100,w/100,span/100),c)
+        end
+        local function point(side,u,v,tip,rise,w,d,c)
+            local x,y=side*(tip-u),rise-v
+            primitive("Cone",vec(0,v+y/2,side*u+x/2),rot(0,0,math.deg(math.atan(y,x))),
+                vec(d/100,w/100,math.sqrt(x*x+y*y)/100),c)
+        end
+        local function grip(u,v,span,a)
+            bar(u,v,span,3.55,3.05,a,wrap)
+            local t=math.rad(a)
+            for _,k in ipairs({-1,1}) do
+                local n=k*(span/2-.48)
+                bar(u+n*math.cos(t),v+n*math.sin(t),1,3.83,3.32,a,brass)
+            end
+        end
+        grip(0,0,19,0)
+        bar(0,12.2,24,6.8,1.68,0,silver)
+        bar(0,15.26,24,.96,.81,0,bright)
+        for _,s in ipairs({-1,1}) do
+            grip(s*22.2,2.16,18.6,s*11)
+            -- Four webs leave three actual openings, including the centre.
+            bar(s*11.42,5.32,10.28,4.25,1.36,s*87,steel)
+            leaf(s*11.42,5.15,1.38,1.38,2.45,0,brass)
+            leaf(s*11.3,.14,6.2,3.6,2.62,s*6,silver)
+            bar(s*19.3,13.18,16.1,6.77,1.68,s*7.2,silver)
+            bar(s*18.9,16.13,14.8,.96,.81,s*7.2,bright)
+            leaf(s*32.09,9.51,15.17,6.48,1.56,s*67,steel)
+            leaf(s*38.35,11.22,22.8,7.44,1.80,s*31,silver)
+            -- Long, swept horns surround a shorter pair of inner teeth.
+            leaf(s*45.37,16.68,17.87,5.94,1.59,s*49.3,silver)
+            point(s,46.56,18.20,55.5,37.15,5.80,1.28,silver)
+            leaf(s*27.62,14.28,11.38,6.58,1.63,s*26,silver)
+            point(s,28.67,15.09,32.12,31.35,6.51,1.42,silver)
+        end
+        -- A small heart on both faces. Only its gold setting moves on Q.
+        group.idleScale,group.pulseScale=vec(.0188,.044,.044),vec(.0188,.053,.053)
+        group.accent=primitive("Cube",vec(0,12.1,0),rot(0,0,45),group.idleScale,brass)
+        primitive("Cube",vec(0,11.8,0),rot(0,0,45),vec(.023,.024,.024),ruby)
+        for _,s in ipairs({-1,1}) do
+            leaf(s*.815,12.61,2.34,2.34,3.62,0,ruby)
+        end
     else
         primitive("Sphere",vec(9,0,0),rot(0,0,0),vec(.12,.56,.72),gold)
         primitive("Sphere",vec(11,0,0),rot(0,0,0),vec(.12,.49,.65),blue)
@@ -321,19 +371,64 @@ local function weapon(ctx,held,kind)
         host:SetVisibility(false,false)
     end) end
 end
--- A short local tracer indicates firing, including a miss. It never
--- attempts to show the actual hit position or affect the host's aim.
+-- Capture the endpoints once for each shot. The tracer stays attached to
+-- the held model, so swaps and teardown follow the usual ownership path.
+local function finite(value)
+    return type(value)=="number" and math.abs(value)<1e10
+end
+local function point(p)
+    if p and finite(p.X) and finite(p.Y) and finite(p.Z) then return vec(p.X,p.Y,p.Z) end
+end
+local function sightEnd(ctx,metres)
+    local eye,view={},{}
+    ctx.pawn:GetActorEyesViewPoint(eye,view)
+    if not point(eye) then return end
+    local ok,aim=pcall(function()
+        if U.valid(ctx.pc) then return ctx.pc:GetControlRotation() end
+        return ctx.pawn:GetBaseAimRotation()
+    end)
+    if not ok or not aim or not finite(aim.Pitch) or not finite(aim.Yaw) then aim=view end
+    if not finite(aim.Pitch) or not finite(aim.Yaw) then return end
+    local pitch,yaw=math.rad(aim.Pitch),math.rad(aim.Yaw)
+    local d=metres*100
+    local xy=d*math.cos(pitch)
+    return vec(eye.X+xy*math.cos(yaw),eye.Y+xy*math.sin(yaw),eye.Z+d*math.sin(pitch))
+end
+local function placeBeam(ctx,g,metres)
+    if not U.valid(g.accent) then return end
+    local src=point(g.accent:K2_GetComponentLocation())
+    if not src then return end
+    local dst=point(ctx.beamEnd) or sightEnd(ctx,metres)
+    if not dst then return end
+    local x,y,z=dst.X-src.X,dst.Y-src.Y,dst.Z-src.Z
+    local flat=math.sqrt(x*x+y*y)
+    local cm=math.sqrt(flat*flat+z*z)
+    -- Account for the offset between the firing hand, eyes and actor
+    -- centre. Reject stale locations from a previous pawn or world.
+    if cm<1 or math.abs(cm-metres*100)>250 then return end
+    local middle=vec(src.X+x*.5,src.Y+y*.5,src.Z+z*.5)
+    local pitch=math.deg(math.atan(z,flat))
+    local yaw=math.deg(math.atan(y,x))
+    if g.tracer:K2_SetWorldLocationAndRotation(middle,rot(pitch,yaw,0),false,{},true)==false then return end
+    if g.tracer:SetWorldScale3D(vec(cm*.01,.065,.065))==false then return end
+    return true
+end
 local function tracer(ctx,g,active)
     if not active then
         g.tracer:SetVisibility(false,false)
         return
     end
-    -- Weapon meshes can have an ambiguous forward axis. Keep the cue
-    -- close to the muzzle unless the horizontal bounds resolve it.
-    local metres=tonumber(ctx.beamMetres) or 2
-    if not (metres>0) then metres=2 end
-    local length=math.max(.12,math.min(metres,g.aligned and 2 or .36))
-    pose(ctx,g.tracer,nil,vec(16.3+length*50,0,5.6),rot(0,0,0),vec(length,.052,.052))
+    local range=tonumber(cfg.phaserRange)
+    if not finite(range) or range<=0 then range=35 end
+    local metres=tonumber(ctx.beamMetres)
+    if not finite(metres) or metres<=0 then metres=range end
+    metres=math.max(.01,math.min(metres,range))
+    local ok,placed=pcall(placeBeam,ctx,g,metres)
+    if not ok or not placed then
+        -- Older bridges can lack the world transform methods. Keep the
+        -- full visible distance along the muzzle's local forward axis.
+        pose(ctx,g.tracer,nil,vec(16.3+metres*50,0,5.6),rot(0,0,0),vec(metres,.065,.065))
+    end
     g.tracer:SetVisibility(true,false)
 end
 -- Reuse both meshes. No spawning, timers or per-frame material calls.

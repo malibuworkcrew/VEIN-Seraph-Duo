@@ -1,8 +1,8 @@
 # Seraph Duo
 
-**VEIN** · v1.0.4-beta.1 · 0.026 Hotfix 4 • Steam 27633231
+**VEIN** · v1.0.5-beta.1 · 0.026 Hotfix 4 • Steam 27633231
 
-[**Download this release**](../../releases/tag/v1.0.4-beta.1) · [Latest downloads](../../releases) · [Change history](CHANGELOG.md) · [Report an issue](../../issues/new/choose)
+[**Download this release**](../../releases/tag/v1.0.5-beta.1) · [Latest downloads](../../releases) · [Change history](CHANGELOG.md) · [Report an issue](../../issues/new/choose)
 
 **Experimental prerelease**
 
@@ -16,7 +16,7 @@ Fly with agility-based range, shield yourself and smite zombies. Pair with a pri
 
 G toggles flight. H activates Holy Shield. Q uses a held relic. F6 checks status. F8 near a switch charges a held phaser. Leave the Taser unloaded. See Controls.txt for movement, equipment and diagnostics.
 
-Open the included guides locally after extracting the ZIP. [Controls](assets/Controls.txt)
+Open the included guides locally after extracting the ZIP. [Batleth 1.0.5](assets/Batleth-1.0.5.html) · [Controls](assets/Controls.txt)
 
 ## Before installing
 
@@ -28,11 +28,11 @@ Open the included guides locally after extracting the ZIP. [Controls](assets/Con
 
 ## Windows
 
-1. Close the game. Under Releases → Assets download **Seraph-Duo-v1.0.4-beta.1.zip** and choose Extract All. Keep the entire extracted folder together outside the game.
+1. Close the game. Under Releases → Assets download **Seraph-Duo-v1.0.5-beta.1.zip** and choose Extract All. Keep the entire extracted folder together outside the game.
 2. Double-click `Install.cmd`. If Python is missing, the launcher can offer a per-user installation through Windows Package Manager.
 3. Check that setup reports success. If asked to choose an installation, select the game folder containing `Vein.exe`. Drag that folder onto the installer to specify it directly.
 
-To check the download in PowerShell use `Get-FileHash ".\Seraph-Duo-v1.0.4-beta.1.zip" -Algorithm SHA256`. Compare the full digest with the accompanying .sha256 file.
+To check the download in PowerShell use `Get-FileHash ".\Seraph-Duo-v1.0.5-beta.1.zip" -Algorithm SHA256`. Compare the full digest with the accompanying .sha256 file.
 
 ### Linux and macOS
 
@@ -118,4 +118,4 @@ Offline checks include source and configuration validation, ZIP verification, an
 
 Created with AI assistance. Original code is MIT licensed. The code license excludes artwork, audio, game content, trademarks and third-party tools. Included original media is supplied for use with this mod. Assets referenced by game ID come from the player’s installation. Thanks to the UE4SS contributors. [Game community](https://steamcommunity.com/app/1857950/discussions/) · [License](LICENSE)
 
-From a source checkout run `python -B -m unittest discover -s tests` and `python scripts/pack.py v1.0.4-beta.1`. The ZIP and checksum appear in `dist`. Install from the player ZIP for generated content. See [maintenance notes](MAINTAINING.md).
+From a source checkout run `python -B -m unittest discover -s tests` and `python scripts/pack.py v1.0.5-beta.1`. The ZIP and checksum appear in `dist`. Install from the player ZIP for generated content. See [maintenance notes](MAINTAINING.md).

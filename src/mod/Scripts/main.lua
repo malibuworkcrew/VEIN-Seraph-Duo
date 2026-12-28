@@ -1,4 +1,4 @@
--- SERAPH DUO 1.0.4 | private two-player listen server + solo VEIN
+-- SERAPH DUO 1.0.5 | private two-player listen server + solo VEIN
 -- The same scripts run on both PCs. No client has admin or damage powers.
 local cfg=require("seraph_config")
 local U=require("seraph_ue")
@@ -204,7 +204,7 @@ local function publish(c,now)
         end
         if c.phaserFlash and c.phaserFlash>now and c.sentPhaser~=c.phaserFlash then
             c.sentPhaser=c.phaserFlash
-            L.notify(other.pc,"Partner phaser")
+            L.notify(other.pc,("Partner phaser  |  %.1f m"):format(c.beamMetres or cfg.phaserRange))
         end
         if c.bladeFlash and c.bladeFlash>now and c.sentBlade~=c.bladeFlash then
             c.sentBlade=c.bladeFlash
@@ -318,6 +318,16 @@ local function host(now,dt,active,a,batch,pc,p)
         end
     end
     if offer and (now>offer.untilTime or not samePlayer(offer,pc,p)) then offer=nil end
+    -- The first ready message can land under the loading screen. Give
+    -- the host one later reminder, without sending chat or pairing anyone.
+    if not pc or other or offer or a.pair then me.inviteHint=nil
+    elseif settled and cfg.enableHooks then
+        if not me.inviteHint then me.inviteHint=now+20
+        elseif active and now>=me.inviteHint then
+            me.inviteHint=math.huge
+            U.say(me,"Guest unpaired  |  Press F7 to invite, then your guest presses F7")
+        end
+    end
     if a.pair then
         if not settled then U.say(me,"Wait for both characters to finish loading before F7.")
         elseif not pc then U.say(me,"Invite after one guest has fully entered the world.")
@@ -353,6 +363,10 @@ local function host(now,dt,active,a,batch,pc,p)
     if other then pollAuthority(other,now,dt,true,remoteActions) end
 end
 
+local function beamDistance(msg)
+    local units=msg:match("  |  (%d+%.%d) m")
+    return math.min(cfg.phaserRange,math.max(.1,tonumber(units) or cfg.phaserRange))
+end
 local function notice(msg,now)
     if msg==L.invite then
         me.invited=now+60
@@ -376,16 +390,18 @@ local function notice(msg,now)
         elseif ward then me.state.shieldEnd=now+math.min(60,tonumber(ward))
         elseif msg=="Holy Shield lowered" then me.state.shieldEnd=0
         elseif msg:match("^Smite  |  %d+ struck$") then me.flash=now+0.35
-        elseif msg:match("^Phaser %a+  |  %d+/%d+ shots$") then
+        elseif msg:match("^Phaser %a+  |  %d+/%d+ shots") then
             U.log("Guest receipt: "..msg)
             if msg:match("^Phaser hit ") or msg:match("^Phaser miss ") or msg:match("^Phaser unconfirmed ") then
+                me.beamMetres=beamDistance(msg)
                 me.phaserFlash,me.equipAt=now+0.4,0
             end
         elseif msg:match("^Bat'leth  |  %d+ struck$") then me.bladeFlash=now+0.23
         elseif partnerWard then me.shieldUntil=now+math.min(60,tonumber(partnerWard))
         elseif msg=="Partner shield down" then me.shieldUntil=0
         elseif msg=="Partner smite" then me.partnerFlash=now+0.35 end
-        if msg=="Partner phaser" then
+        if msg=="Partner phaser" or msg:match("^Partner phaser  |  %d+%.%d m$") then
+            me.partnerRange=beamDistance(msg)
             me.partnerPhaser=now+0.4
             if other then other.equipAt=0 end
         elseif msg=="Partner sweep" then me.partnerBlade=now+0.23 end
@@ -409,6 +425,7 @@ local function observe(now,dt)
         other.state.phase=other.move.MovementMode==5 and "flight" or "ground"
         other.state.shieldEnd=me.shieldUntil
         other.flash=me.partnerFlash
+        other.beamMetres=me.partnerRange
         other.phaserFlash,other.bladeFlash=me.partnerPhaser,me.partnerBlade
         render(other,now,dt)
     end
@@ -429,6 +446,8 @@ local function guest(now,dt,active,a,batch)
             me.hintAt=now+3
             if me.invited and now<=me.invited then U.say(me,"Seraph | Press F7 to accept the invitation.")
             elseif me.paused then U.say(me,"Seraph | Waiting for host. F7 on both PCs can refresh the pair.")
+            elseif a.attack or a.phaser then
+                U.say(me,"Weapon offline  |  Host presses F7, then you press F7.")
             else U.say(me,"Seraph unpaired | Host presses F7 first, then you press F7.") end
         end
         return
@@ -522,7 +541,7 @@ local function update()
     end
     running=false
 end
-U.log("Duo 1.0.4 | Waiting for a character. Simple="..tostring(cfg.simpleWings)
+U.log("Duo 1.0.5 | Waiting for a character. Simple="..tostring(cfg.simpleWings)
     .." visuals="..tostring(cfg.visuals).." kit="..tostring(cfg.autoKit).." hooks="..tostring(cfg.enableHooks))
 if type(LoopInGameThreadWithDelay)=="function" then
     LoopInGameThreadWithDelay(25,update)

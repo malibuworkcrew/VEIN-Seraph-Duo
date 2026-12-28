@@ -1,4 +1,4 @@
-SERAPH DUO 1.0.4  /  VEIN
+SERAPH DUO 1.0.5  /  VEIN
 Windows Steam 0.026 Hotfix 4, build 27633231  |  VEINStable UE4SS 4.x
 
 Use the same build on both PCs. This release targets private games with
@@ -81,6 +81,10 @@ Personal Phaser     Equip the unloaded Taser. Aim at a visible zombie
 Bat'leth            Equip the Machete. Press Q to strike visible zombies
                     in a 120-degree arc up to 3 m ahead for 220 damage
                     each. Recovery takes 2 seconds.
+                    The four-point crescent fits the centre grip to the
+                    original handle. The gold setting around the heart
+                    pulses on a successful sweep. The native animations
+                    and inventory name stay the same.
 Avenging Crucifix   Equip the Morning Star to see the cross. Ordinary
                     attacks use the weapon's native melee behavior.
                     Q deals 150 damage to visible zombies within 8 m.
@@ -98,8 +102,16 @@ memory. The host tracks both players separately.
 
 PHASER FEEDBACK
 
-The short cyan tracer shows firing direction at the muzzle. The host
-checks range and visibility, allowing for a zombie's head and torso.
+The host checks range and visibility, allowing for a zombie's head and
+torso. The cyan beam reaches the target on the host and follows the
+replicated aim to that distance on the guest. On an open-air miss the
+beam extends the full 35 m. The beam itself has no collision and may
+extend through scenery. Damage still requires a visible zombie.
+
+F6 shows battery charge after pairing. If the guest sees "Weapon
+offline", press F7 on the host first, then on the guest. The host gets
+one extra reminder after the initial loading screen if still unpaired.
+The shooter sees the distance and observed health loss or a kill.
 A hit spends one shot. A miss keeps the charge. An unconfirmed message
 means VEIN did not immediately show damage or a kill. The mod will not
 try to damage a second target or subtract health directly. The guest
@@ -161,7 +173,7 @@ operations have their own numbers. A buffered or incomplete log can
 only narrow the search. Lua cannot catch a native access violation.
 
 If neither player gets a status message, start with the host in solo.
-Check for "[Seraph] Duo 1.0.4" in the UE4SS log under the game's
+Check for "[Seraph] Duo 1.0.5" in the UE4SS log under the game's
 Vein\Binaries\Win64\ue4ss folder. Verify the loader DLLs exist and
 the empty enabled.txt marker is present beside this guide. An existing
 loader is kept as installed. The installer cannot verify its exact build.
