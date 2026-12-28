@@ -1,4 +1,4 @@
-SERAPH DUO 1.0.3  /  VEIN
+SERAPH DUO 1.0.4  /  VEIN
 Windows Steam 0.026 Hotfix 4, build 27633231  |  VEINStable UE4SS 4.x
 
 Use the same build on both PCs. This release targets private games with
@@ -47,7 +47,9 @@ Left Ctrl     Descend. Holding down against the ground ends flight.
 H             Raise the Holy Shield while carrying the Rosary.
               Release Ctrl first. UE4SS binds Ctrl+H to a developer tool.
 Q             Fire the phaser, sweep the bat'leth or use Smite.
+Left click    Also fire the phaser with a Taser equipped.
 F8            Recharge a held phaser near a light switch.
+Shift + F8    Host can request a fall for a dead zombie. See below.
 F6            Show Agility, range, shield, Smite and remaining shots.
 Shift + F6    Retry the check for missing starter items.
 
@@ -67,8 +69,9 @@ checks for one missing item at a time and spaces grants by at least two
 game seconds across both players. Allow about 30 seconds after pairing.
 If you already have one, the mod counts it toward your kit.
 
-Personal Phaser     Equip the Taser. Aim at a visible zombie within
-                    35 m and tap Q. A hit deals 180 damage and uses
+Personal Phaser     Equip the unloaded Taser. Aim at a visible zombie
+                    within 35 m and tap Q or left click. A hit requests
+                    180 damage through VEIN's damage system and uses
                     one of 12 shots. Wait 0.75 seconds between shots.
                     A miss costs no charge. F6 shows shots remaining.
                     Press F8 within 2.5 m of a functional light-switch
@@ -86,11 +89,34 @@ Holy Shield         Keep the Rosary in your inventory. H protects you
                     for 9 seconds. Cast again 12.5 seconds after activation,
                     leaving 3.5 seconds uncovered. Dropping it ends protection.
 
-Q attacks only affect zombies. Standard attacks still use the native
-weapon and ammunition rules. Your Q phaser uses its own battery. Its
+Seraph attacks only affect zombies. Left click also goes to VEIN's own
+weapon handling, so use Q if you have Taser darts loaded. The phaser
+uses its own battery. Its
 charge follows your current character through weapon swaps, with a
 fresh battery on a new character or session. Battery state is held in
 memory. The host tracks both players separately.
+
+PHASER FEEDBACK
+
+The short cyan tracer shows firing direction at the muzzle. The host
+checks range and visibility, allowing for a zombie's head and torso.
+A hit spends one shot. A miss keeps the charge. An unconfirmed message
+means VEIN did not immediately show damage or a kill. The mod will not
+try to damage a second target or subtract health directly. The guest
+log records the host's response. The host log records the damage type
+and observed health change. The 0.75 s cooldown includes misses.
+
+STANDING DEAD ZOMBIES
+
+This optional recovery works independently of the killing weapon.
+On the host, stand still facing one dead zombie within 5 m. Press
+Shift + F8 once and keep facing it for 1.25 seconds. The host rechecks
+the same visible actor, its health component, location, death flags and
+ragdoll state before requesting VEIN's own DeathRagdollImmediately.
+Each eligible actor gets at most one request during the host character's
+current session. A request does not guarantee an animation on both PCs.
+It cannot change a saved corpse mesh or an actor already in ragdoll.
+No background corpse scan runs. The command never grants loot or damage.
 
 If the kit is incomplete, make space in that player's inventory,
 wait at least 12 seconds after the last grant, then press Shift + F6.
@@ -113,6 +139,7 @@ below, without quotes or a slash. The host must still invite with F7.
   Seraph wings      Take off or land
   Seraph shield     Raise shield
   Seraph attack     Use the equipped weapon's Q action
+  Seraph phaser     Fire only if a Taser is equipped
   Seraph charge     Recharge a held phaser at a light switch
   Seraph smite      Use Smite with the Morning Star
   Seraph status     Check range and cooldowns
@@ -134,7 +161,7 @@ operations have their own numbers. A buffered or incomplete log can
 only narrow the search. Lua cannot catch a native access violation.
 
 If neither player gets a status message, start with the host in solo.
-Check for "[Seraph] Duo 1.0.3" in the UE4SS log under the game's
+Check for "[Seraph] Duo 1.0.4" in the UE4SS log under the game's
 Vein\Binaries\Win64\ue4ss folder. Verify the loader DLLs exist and
 the empty enabled.txt marker is present beside this guide. An existing
 loader is kept as installed. The installer cannot verify its exact build.
@@ -154,6 +181,8 @@ tests. Change one setting at a time on the PC being tested.
 
 visuals = false       Skip all models, including the equipment graphics.
 autoKit = false       Skip automatic grants. Shift + F6 requests the kit.
+phaserMouse = false   Leave left click entirely to VEIN. Q still works.
+corpseKeyEnabled = false   Disable the host's Shift + F8 recovery key.
 resumePair = false    Require manual pairing again after a respawn.
 enableHooks = false   Disable co-op messages and pairing for isolation.
 traceNative = true    Keep diagnostic entries on during the first test.

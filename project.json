@@ -1,7 +1,7 @@
 {
   "id": "vein",
-  "version": "1.0.3-beta.1",
-  "payloadVersion": "1.0.3",
+  "version": "1.0.4-beta.1",
+  "payloadVersion": "1.0.4",
   "mods": "Vein/Binaries/Win64/ue4ss/Mods",
   "platform": "windows",
   "settings": {
@@ -291,6 +291,16 @@
         "LeftShift"
       ],
       "Charge key."
+    ],
+    "phaserMouse": [
+      true,
+      null,
+      "Phaser mouse."
+    ],
+    "corpseKeyEnabled": [
+      true,
+      null,
+      "Corpse key enabled."
     ],
     "upKey": [
       "SpaceBar",
@@ -847,6 +857,6 @@
   "saves": "Start with a disposable world. Items granted in play can remain after removal.",
   "limits": "The 1.0.0 host crash was reported. Later mitigations need live validation. Detailed procedural meshes are experimental.",
   "plan": "Verify host stability across travel and respawn. Check guest controls and visuals.",
-  "change": "Add the Taser phaser, switch charging, a Machete sweep and longer flights.",
+  "change": "Add shot feedback, charge tracking on hits and a manual check for standing dead zombies.",
   "unique": "baseRange"
 }

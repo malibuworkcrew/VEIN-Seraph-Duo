@@ -2,6 +2,10 @@
 
 Versions follow the recovered gameplay builds. Prerelease suffixes identify the new packaging. Original game version fields keep the numeric core for loader compatibility.
 
+## v1.0.4-beta.1
+
+Add shot feedback, charge tracking on hits and a manual check for standing dead zombies.
+
 ## v1.0.3-beta.1
 
 Add the Taser phaser, switch charging, a Machete sweep and longer flights.

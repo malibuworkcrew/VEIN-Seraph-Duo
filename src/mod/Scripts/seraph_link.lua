@@ -10,7 +10,7 @@ L.linked="Linked. G wings, H shield, Q weapon, F8 charge, F6 status."
 L.closed="Link ended."
 L.paused="Pair paused for respawn. Wait for both characters."
 L.restored="Pair restored. G wings, H shield, Q weapon, F8 charge, F6 status."
-local actions={join=true,wings=true,shield=true,smite=true,attack=true,charge=true,status=true,kit=true}
+local actions={join=true,wings=true,shield=true,smite=true,attack=true,phaser=true,charge=true,status=true,kit=true}
 local inbox,installed={},{}
 local listening,expected
 local function unpackArg(x)

@@ -6,6 +6,10 @@ return {
     -- When enabled, accepting and guest ability hotkeys use local chat.
     -- Turn off to type "Seraph join", "Seraph wings" etc. yourself.
     chatShortcuts = true, chargeKey = "F8",
+    -- Leave the native Taser unloaded for left-click phaser use.
+    phaserMouse = true,
+    -- Shift + the charge key, on the host only, checks one dead zombie.
+    corpseKeyEnabled = true,
     upKey = "SpaceBar", downKey = "LeftControl",
     forwardKey = "W", backKey = "S", leftKey = "A", rightKey = "D",
 

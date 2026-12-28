@@ -12,6 +12,29 @@ for _,r in ipairs(relics) do
     if r.kind then r.classPath=r.path.."."..r.path:match("[^/]+$").."_C" end
 end
 
+-- Resolve the game's damage classes during staggered inventory checks.
+-- Combat can use an already resident class but never loads a package.
+local damagePaths={
+    cross="/Game/Vein/DamageTypes/DT_Melee_BluntHeavy",
+    phaser="/Game/Vein/DamageTypes/DT_LaserGun",
+    batleth="/Game/Vein/DamageTypes/DT_Melee_LargeBlade"
+}
+local prepared={}
+local function prepareDamage(ctx,kind)
+    if not kind or prepared[kind] then return end
+    prepared[kind]=true
+    U.safe("prepare damage "..kind,U.bp,damagePaths[kind],ctx)
+end
+local function damageType(kind)
+    local path=damagePaths[kind]
+    if path then
+        local name=path:match("([^/]+)$")
+        local cls=U.safe("resolve damage "..kind,U.asset,path.."."..name.."_C")
+        if U.valid(cls) then return cls,name end
+    end
+    return U.asset("/Script/Engine.DamageType"),"DamageType"
+end
+
 -- The host's controller owns the admin component. Every action belongs to
 -- the target's authoritative controller, pawn and player state. Reject stale
 -- contexts during possession changes, respawns and reconnects. Guests only
@@ -154,6 +177,7 @@ function E.start(ctx,now)
     ctx.attempts=ctx.attempts+1
     info.polls=(info.polls or 0)+1
     U.safe("kit "..r.key,provision,ctx,r,info,now,ps)
+    if info.done then prepareDamage(ctx,r.kind) end
     if lastGrant==now then ctx.nextGrant=now+2 end
     if not info.done and info.polls<5 then return end
     if not info.done then U.log(r.title.." could not be confirmed") end
@@ -235,33 +259,62 @@ function E.checkShield(ctx,now)
     end
 end
 
-local function hit(ctx,target,damage,range,origin)
+-- ApplyDamage is the sole damage event. VEIN owns death, credit, ragdoll
+-- and replication. Never write health or send a second event on failure.
+local function observeDamage(target,hp,before,reported)
+    if not U.valid(target) then
+        -- Once the actor has disappeared the original component is unsafe.
+        if type(reported)=="number" and reported>0 then return true,"removed" end
+        return false,"removed without receipt"
+    end
+    local alive=target:IsAlive()
+    if alive==false then return true,"death" end
+    if not U.valid(hp) then return false,"lost health component" end
+    local after=hp:GetHealth()
+    if type(after)~="number" then return false,"unknown health" end
+    if after>=before then return false,"no immediate damage",after end
+    if after<=0 then return true,"zero health, death pending",after end
+    return true,"damaged",after
+end
+local function hit(ctx,target,damage,range,origin,kind)
     if not U.valid(target) or not target:IsAlive() then return false end
     if R.distance(origin,U.pos(target))>range then return false end
     if not ctx.pc:LineOfSightTo(target,{X=0,Y=0,Z=0},false) then return false end
     local hp=target:GetHealthComponent()
     if not U.valid(hp) or hp:IsInvincible() then return false end
     local before=hp:GetHealth()
-    local damageClass=U.asset("/Script/Engine.DamageType")
-    if U.valid(damageClass) then
-        U.safe("apply damage",U.trace,ctx,"weapon ApplyDamage",function()
-            U.game():ApplyDamage(target,damage,ctx.pc,ctx.pawn,damageClass)
-        end)
+    if type(before)~="number" or not (before>0) then return false end
+    kind=kind or "weapon"
+    local cls,name=damageType(kind)
+    if not U.valid(cls) then
+        U.once("missing damage","No damage type available. Attack skipped.")
+        return false,"unconfirmed"
     end
-    -- Some VEIN damage handlers ignore a generic damage event. Never
-    -- subtract twice or award another hit to a zombie killed by the event.
-    if U.valid(target) and target:IsAlive() and U.valid(hp) and hp:GetHealth()==before then
-        U.trace(ctx,"weapon ModifyHealth",function() hp:ModifyHealth(-damage) end)
+    local sent,reported=pcall(U.trace,ctx,"weapon ApplyDamage "..kind,function()
+        return U.game():ApplyDamage(target,damage,ctx.pc,ctx.pawn,cls)
+    end)
+    local confirmed,reason,after
+    if sent then
+        confirmed,reason,after=U.safe("observe damage",observeDamage,target,hp,before,reported)
+    else
+        reason="dispatch error"
+        reported=nil
     end
+    U.log(("Damage %s %s %s | hp %s -> %s | engine %s | %s"):format(
+        ctx.role or "local",kind,name,tostring(before),tostring(after or "?"),
+        tostring(reported or "?"),reason or "observation error"))
+    -- Once dispatched, even an exception or delayed effect must end a
+    -- single-target shot. Keep this distinct from a failed sight check.
+    if not confirmed then return false,"unconfirmed" end
     return true
 end
 
 local zombiePath="/Script/Vein.VeinZombieCharacter"
-function E.hit(ctx,target,damage,range)
+function E.hit(ctx,target,damage,range,kind)
     if not E.authorized(ctx) or not U.valid(target) or not target:IsA(zombiePath) then return false end
     if type(damage)~="number" or not (damage>0 and damage<math.huge) then return false end
     if type(range)~="number" or not (range>0 and range<math.huge) then return false end
-    return hit(ctx,target,damage,range,U.pos(ctx.pawn))
+    return hit(ctx,target,damage,range,U.pos(ctx.pawn),kind)
 end
 
 function E.smite(ctx,now)
@@ -276,14 +329,17 @@ function E.smite(ctx,now)
     local targets={}
     U.trace(ctx,"smite GetAllActorsOfClass",function() U.game():GetAllActorsOfClass(ctx.pawn,zombie,targets) end)
     local origin=U.pos(ctx.pawn)
-    local count=0
+    local count,unconfirmed=0,false
     for _,target in ipairs(U.actors(targets)) do
-        if U.safe("smite target",hit,ctx,target,cfg.smiteDamage,cfg.smiteRadius,origin) then count=count+1 end
+        local struck,reason=U.safe("smite target",hit,ctx,target,cfg.smiteDamage,cfg.smiteRadius,origin,"cross")
+        if struck then count=count+1 elseif reason=="unconfirmed" then unconfirmed=true end
     end
     if count>0 then
         s.smiteReady=now+cfg.smiteCooldown
         ctx.flash=now+0.35
         U.say(ctx,"Smite  |  "..count.." struck")
+    elseif unconfirmed then
+        U.say(ctx,"Smite  |  Damage unconfirmed")
     else
         U.say(ctx,"No visible zombies within "..cfg.smiteRadius.." m")
     end

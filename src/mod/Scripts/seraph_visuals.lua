@@ -149,8 +149,12 @@ local function simple(ctx,group,parent,kind,side)
         box(4.5,0,8.97,3.5,1.2,.2,plasma)
         box(14,0,5.6,3.5,5,3.6,graphite)
         box(15.5,0,5.6,1.2,5.3,3.9,gold)
-        group.idleScale,group.pulseScale=vec(.018,.045,.025),vec(.14,.068,.05)
+        group.idleScale,group.pulseScale=vec(.018,.045,.025),vec(.22,.115,.10)
         group.accent=primitive("Sphere",vec(16.3,0,5.6),rot(0,0,0),group.idleScale,plasma)
+        -- Keep one tapered tracer inside the emitter when idle. It shares
+        -- the plasma material and has collision and overlap events disabled.
+        group.tracer=primitive("Sphere",vec(16.3,0,5.6),rot(0,0,0),vec(.001,.001,.001),plasma)
+        U.trace(ctx,"phaser park tracer",function() group.tracer:SetVisibility(false,false) end)
     elseif kind=="batleth" then
         -- Mirrored swept blades and inner teeth flank a wrapped centre grip.
         -- The weapon projects along local +Z like the native melee mesh.
@@ -263,18 +267,22 @@ local function orientation(ctx,host,kind)
     -- A tall pistol grip can be longer than the barrel, so only compare
     -- the two horizontal axes. The fallback assumes UE's forward axis.
     if kind=="phaser" then
-        local yaw=0
+        local yaw,aligned=0,false
         if host:IsA("/Script/Engine.StaticMeshComponent") then
             local lo,hi={},{}
             U.trace(ctx,"phaser read weapon bounds",function() host:GetLocalBounds(lo,hi) end)
             if lo.X and hi.X and lo.Y and hi.Y then
-                local y=hi.Y-lo.Y>hi.X-lo.X
+                local xLength,yLength=hi.X-lo.X,hi.Y-lo.Y
+                local y=yLength>xLength
                 local axis=y and "Y" or "X"
                 yaw=y and 90 or 0
                 if math.abs(lo[axis])>math.abs(hi[axis]) then yaw=yaw-180 end
+                local span=math.max(xLength,yLength)
+                aligned=span>1.2*math.min(xLength,yLength) and span>0
+                    and math.abs(hi[axis]+lo[axis])>0.2*span
             end
         end
-        return rot(0,yaw,0)
+        return rot(0,yaw,0),aligned
     end
     local axis,flip=cfg.weaponAxis,cfg.weaponFlip
     if axis=="auto" then
@@ -302,8 +310,9 @@ local function weapon(ctx,held,kind)
     unmask(ctx)
     if not U.valid(host) or v.weaponErrors[kind] then return end
     if kind~="cross" and kind~="phaser" and kind~="batleth" then return end
-    local angle=orientation(ctx,host,kind)
+    local angle,aligned=orientation(ctx,host,kind)
     v.weapon=make(ctx,host,kind)
+    v.weapon.aligned=aligned
     pose(ctx,v.weapon[1],v.weapon.name,cfg.weaponOffset,angle)
     assert(U.valid(host),"Weapon no longer equipped")
     v.host,v.kind=host,kind
@@ -312,7 +321,22 @@ local function weapon(ctx,held,kind)
         host:SetVisibility(false,false)
     end) end
 end
--- Reuse a single accent mesh. No spawn, timer or per-frame material calls.
+-- A short local tracer indicates firing, including a miss. It never
+-- attempts to show the actual hit position or affect the host's aim.
+local function tracer(ctx,g,active)
+    if not active then
+        g.tracer:SetVisibility(false,false)
+        return
+    end
+    -- Weapon meshes can have an ambiguous forward axis. Keep the cue
+    -- close to the muzzle unless the horizontal bounds resolve it.
+    local metres=tonumber(ctx.beamMetres) or 2
+    if not (metres>0) then metres=2 end
+    local length=math.max(.12,math.min(metres,g.aligned and 2 or .36))
+    pose(ctx,g.tracer,nil,vec(16.3+length*50,0,5.6),rot(0,0,0),vec(length,.052,.052))
+    g.tracer:SetVisibility(true,false)
+end
+-- Reuse both meshes. No spawning, timers or per-frame material calls.
 local function pulse(ctx,now)
     local v=ctx.visual
     local g=v.weapon
@@ -320,12 +344,16 @@ local function pulse(ctx,now)
     local deadline=v.kind=="phaser" and ctx.phaserFlash or nil
     if v.kind=="batleth" then deadline=ctx.bladeFlash end
     local active=now<(deadline or 0)
-    if (g.active==true)==active then return end
-    g.active=active
+    if (g.active==true)==active and (not active or g.deadline==deadline) then return end
+    g.active,g.deadline=active,deadline
     if U.valid(g.accent) and U.valid(v.host) then
         U.safe("weapon pulse",U.trace,ctx,v.kind.." pulse",function()
             g.accent:SetRelativeScale3D(active and g.pulseScale or g.idleScale)
         end)
+    end
+    if U.valid(g.tracer) and (not active or U.valid(v.host)) then
+        U.safe("phaser tracer",U.trace,ctx,active and "phaser tracer on" or "phaser tracer off",
+            tracer,ctx,g,active)
     end
 end
 local function shield(ctx,now)
@@ -362,7 +390,9 @@ function V.update(ctx,now,dt,held,kind)
             U.log("Wings: "..tostring(err))
         end
     end
-    if now>=v.updateAt then
+    local changedDuringShot=v.kind~=kind and (v.kind=="phaser" or kind=="phaser")
+        and now<(ctx.phaserFlash or 0)
+    if now>=v.updateAt or changedDuringShot then
         v.updateAt=now+0.14
         kind=kind or "cross"
         if v.weaponErrors[kind] then

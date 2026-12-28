@@ -210,7 +210,7 @@ local keys={}
 local failedKeys={}
 local pending={}
 local function bindAction(name)
-    if name~=cfg.flyKey and name~=cfg.shieldKey and name~=cfg.smiteKey and name~=cfg.statusKey and name~=cfg.pairKey then return end
+    if name~=cfg.flyKey and name~=cfg.shieldKey and name~=cfg.smiteKey and name~=cfg.statusKey and name~=cfg.pairKey and name~=cfg.chargeKey then return end
     if Key and Key[name] and type(RegisterKeyBind)=="function" then
         RegisterKeyBind(Key[name],function() pending[name]=true end)
         U.log("Using a key binding for "..name)
@@ -236,6 +236,13 @@ function U.nativeInput() return failedKeys[cfg.forwardKey] or failedKeys[cfg.upK
 function U.pressed(ctx,name,active)
     local last=ctx.keyWasDown[name]
     local down=U.down(ctx.pc,name)
+    -- Pick up taps released before the next 25 ms sample if the engine
+    -- still reports an edge this frame. Never fire from a held menu click.
+    if not down and active and last==false and (name=="LeftMouseButton" or name==cfg.smiteKey)
+        and keys[name] and not failedKeys[name] and not ctx.noEdge then
+        local ok,edge=pcall(function() return ctx.pc:WasInputKeyJustPressed(keys[name]) end)
+        if not ok then ctx.noEdge=true else down=edge==true end
+    end
     ctx.keyWasDown[name]=down
     return active and down and last==false
 end

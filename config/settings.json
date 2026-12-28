@@ -6,6 +6,8 @@
   "pairKey": "F7",
   "chatShortcuts": true,
   "chargeKey": "F8",
+  "phaserMouse": true,
+  "corpseKeyEnabled": true,
   "upKey": "SpaceBar",
   "downKey": "LeftControl",
   "forwardKey": "W",
