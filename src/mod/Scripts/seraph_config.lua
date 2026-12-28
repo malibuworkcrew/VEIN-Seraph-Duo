@@ -1,0 +1,21 @@
+-- SERAPH  |  Edit while VEIN is closed. Restart to apply changes.
+return {
+    -- Unreal key names. The action keys are polled only during gameplay.
+    flyKey = "G", shieldKey = "H", smiteKey = "Q", statusKey = "F6",
+    upKey = "SpaceBar", downKey = "LeftControl",
+    forwardKey = "W", backKey = "S", leftKey = "A", rightKey = "D",
+
+    -- The first two values control distance in metres. Agility 0 = 75 m.
+    baseRange = 75, metresPerLevel = 10,
+    speed = 15, verticalSpeed = 8, rechargeSeconds = 16,
+    -- Guard and pulse cooldowns run from activation.
+    shieldDuration = 6, shieldCooldown = 25,
+    smiteRadius = 8, smiteDamage = 150, smiteCooldown = 8,
+    showNotifications = true,
+    -- Model alignment in centimetres / degrees relative to the held weapon.
+    -- "auto" uses the long axis of the original weapon. Or choose X, Y or Z.
+    weaponAxis = "auto", weaponFlip = false, weaponTwist = 0,
+    weaponOffset = { X=0, Y=0, Z=0 }, wingBack = 22, wingHeight = 42,
+    -- Diagnostic choices for an incompatible game or loader update.
+    visuals = true, simpleWings = false, labelItems = true
+}

@@ -1,0 +1,18 @@
+{
+  "assets/Controls.txt": "67aa28fbfebc52adf9597b7e74f87adda30976d1fd92f05d082e90190ccde6b9",
+  "config/settings.json": "767bb3545614ebca0fc9cd2cbd7c300acc0b9fb350b5ae5fc112713e1caa922d",
+  "scripts/manage.py": "19c3b0abc67757242ffb8f4b75840dbac7d87731553f059f15e8feaedbd8806b",
+  "scripts/manifest.py": "809394c6a78128df77f65f7cfcc98cde0b8309827c10f0643bd1fad5d367476a",
+  "scripts/pack.py": "1983beae8f9e9286858195113f2a6315b2ee669aad37ed9f56e9ab321788331c",
+  "scripts/start.ps1": "56c8dd7cbd0b395d99b1711a496020aea9d7ef74838c7a49fc1ad5f4e2fea203",
+  "src/mod/Model-Preview.png": "054024e9cc8e779769060ea3047171212b540d974a3aa84c4dc8735509de6be6",
+  "src/mod/Scripts/main.lua": "e16f8b82c414869e473265e1985ca4eb4d38c01e31f8aa8b65a901a0e479931b",
+  "src/mod/Scripts/seraph_art.lua": "55eaf5c1722371d74b8031477c90c4918152316268a3e7b5dbebd3268b7c2c72",
+  "src/mod/Scripts/seraph_config.lua": "f444685d7ee15f6b1151a2d4cafa64b0fd74370e311f66e273102633bb96c3b2",
+  "src/mod/Scripts/seraph_flight.lua": "69eaba5b4621e583cbd370eb277dfd8d17966ec0120befd97cdd107ed17be151",
+  "src/mod/Scripts/seraph_relics.lua": "ba3e08513bbdcc2faf6ca34d933547635ea9432174d2a26dcdd89b428a39744f",
+  "src/mod/Scripts/seraph_rules.lua": "d7197689a9418c86f9d47f61f94949547e59784e69525a0d7096da1a8c8bd1de",
+  "src/mod/Scripts/seraph_ue.lua": "b4ff41591933d357353da2be35fd4107827e9c300cbc28fea02b35a108cd3507",
+  "src/mod/Scripts/seraph_visuals.lua": "4c502f69cc85851293a64e77bd92d83a2e14af63ecd98a81007172a28cc42570",
+  "src/mod/enabled.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}

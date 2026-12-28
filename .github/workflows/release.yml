@@ -1,0 +1,53 @@
+name: Validate and release
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    tags: ['v*', '!v0.9.0-alpha.1']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -B -m unittest discover -s tests
+      - name: Build and verify the player ZIP
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { python -B scripts/pack.py $env:GITHUB_REF_NAME }
+          else { python -B scripts/pack.py }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: player
+          path: |
+            dist/*.zip
+            dist/*.sha256
+            RELEASE.md
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.ref_type == 'tag' && github.event_name != 'pull_request'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: player
+      - name: Create a release for an unpublished tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
+          cd dist && sha256sum --check ./*.sha256 && cd ..
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file RELEASE.md "${flags[@]}" dist/*.zip dist/*.sha256
+

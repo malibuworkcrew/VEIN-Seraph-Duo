@@ -1,0 +1,7 @@
+* -text
+*.png binary
+*.gz binary
+*.wav binary
+*.opus binary
+*.dds binary
+*.pak binary

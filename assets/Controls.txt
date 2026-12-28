@@ -1,0 +1,67 @@
+CONTROLS
+
+   G           Take off. Press again to descend gently.
+   W A S D     Steer relative to your view.
+   Space       Climb. With no input the wings hover.
+   Left Ctrl   Descend. Hold at ground level to land.
+   F6          Show Agility, remaining range and ability cooldowns.
+   H           Raise the Holy Shield while carrying the Rosary.
+   Q           Smite nearby zombies with the Crucifix equipped.
+   Shift + F6  Recheck for missing gear after the initial check ends.
+
+   The game must have movement input. Close menus before testing.
+   Adjust key names and balance in Scripts\seraph_config.lua with
+   VEIN closed. Restart after changing settings. The defaults assume
+   a keyboard and mouse.
+
+ANGEL WINGS
+
+The wings attach automatically at the shoulders and stay on while
+walking, even with a backpack or a different weapon. No equipment slot
+is consumed. They spread in flight and stay open through the descent.
+
+Each point of Agility adds 10 metres to a base range of 75 metres.
+The budget tracks distance travelled in 3D including the initial lift.
+A full charge at Agility 0 / 10 / 25 / 50 / 100 gives approximately
+75 / 175 / 325 / 575 / 1,075 metres. Maximum speed is set to 15 m/s.
+Flying uses normal world collision. Hovering spends no distance.
+
+Range recharges on foot over 16 seconds. You need at least 5 metres
+to take off. At zero range the wings slow your fall and limit forward
+drift until you touch down. Start your descent over safe terrain.
+
+THE RELICS
+
+Avenging Crucifix
+Equip the Morning Star and use its normal melee controls. Its swing,
+weight, durability and repairs use the game's standard rules. Q adds a
+pulse of 150 base damage against visible zombies within 8 metres. The
+8-second cooldown starts when at least one target is struck.
+
+Holy Shield
+Keep the Rosary in your own inventory. H raises a shield on your left
+and turns on VEIN's invincibility for 6 seconds. The cooldown is 25
+seconds from activation. Removing the Rosary ends the protection early.
+The shield does not treat an existing wound, illness or infection.
+
+SAVES AND LIMITS
+
+Seraph uses existing inventory types so the game can save the items
+normally. The icons remain the original ones. If custom labels are
+unavailable, the items may still read Morning Star and Rosary. All
+copies of those two item types work as relics while the mod runs.
+
+The kit is checked when the character loads, including existing saves.
+Items already in your inventory count toward the kit and retain their
+names. If you leave either item in storage, another may be supplied at
+the next load. The mod does not fill your inventory continuously.
+Range and cooldowns start fresh on character load. A genuinely solo
+world or a local host alone is required. Other players are unsupported.
+
+Models are built in memory. The preview shows the actual geometry in
+a separate renderer. Lighting, placement, and first-person visibility
+depend on the game. The mark on the back of the cross is a gemstone.
+If array conversion fails, the mod attempts simpler shapes. Set
+simpleWings to true to force the simpler wings. The weaponAxis,
+weaponFlip, weaponOffset, wingHeight and wingBack settings let you
+adjust fit. Avoid reloading Lua while in flight or under protection.
